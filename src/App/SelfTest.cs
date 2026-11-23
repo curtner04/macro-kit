@@ -242,6 +242,24 @@ namespace MacroKit.App
                     main.Height = 720;
                     Settle(main);
                 });
+                // The app screenshot in the Macro Kit Pro promo picture (C:\dev\Macro Kit License Tools\marketing): Pro on, so
+                // no Upgrade button, and a made-up macro that uses a loop, a condition and a picture step. Twice the size, dark only.
+                if (suffix == "dark") Step("render the promo screenshot", () =>
+                {
+                    LicenseInfo license = Edition.License;
+                    Edition.Set(new LicenseInfo { Serial = 1, Issued = new DateTime(2026, 11, 17), Name = "Sample" });
+                    main.Macros.SelectMacro(0);
+                    string before = main.Macros.ScriptText;
+                    try
+                    {
+                        main.Macros.SetScript("{{LOOP:50}}{{IF:$clip~http}}{{CTRL}{V}}{{ENTER}}{{ELSE}}{{CLICKIMAGE:Next button}}{{ENDIF}}{{DOWN}}{{PAUSE:80}}{{ENDLOOP}}");
+                        main.Macros.ToggleAllCommands(false);
+                        main.Macros.ToggleOptions(false);
+                        Settle(main);
+                        Capture(main, Path.Combine(folder, "9-promo-macros-dark.png"), null, 2);
+                    }
+                    finally { main.Macros.SetScript(before); Edition.Set(license); Settle(main); }
+                });
                 Step("render the how-to pictures (" + suffix + ")", () => RenderHowToPictures(main, Path.Combine(folder, "how-to"), suffix));
                 Step("render macros at the minimum size (" + suffix + ")", () =>
                 {
@@ -2026,7 +2044,7 @@ namespace MacroKit.App
             finally { foreach (Highlight h in shown) h.Remove(); }
         }
 
-        static void Capture(Window w, string file, Rect? part = null)
+        static void Capture(Window w, string file, Rect? part = null, double scale = 1)
         {
             var content = (FrameworkElement)VisualTreeHelper.GetChild(w, 0);
             Rect area = part ?? new Rect(0, 0, content.ActualWidth, content.ActualHeight);
@@ -2044,8 +2062,9 @@ namespace MacroKit.App
                     ViewboxUnits = BrushMappingMode.Absolute, Viewbox = area, ViewportUnits = BrushMappingMode.Absolute, Viewport = rect
                 }, null, rect);
             }
-            var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            var bitmap = new RenderTargetBitmap((int)Math.Round(width * scale), (int)Math.Round(height * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
             bitmap.Render(visual);
+            width = bitmap.PixelWidth; height = bitmap.PixelHeight;
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using (var stream = File.Create(file)) encoder.Save(stream);
