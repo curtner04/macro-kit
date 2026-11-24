@@ -149,6 +149,7 @@ namespace MacroKit.App
             Ui.Ref(suggestFrame, Border.BackgroundProperty, "Card");
             Ui.Ref(suggestFrame, Border.BorderBrushProperty, "Border");
             suggest = new Popup { Child = suggestFrame, PlacementTarget = box, Placement = PlacementMode.Relative, StaysOpen = true, AllowsTransparency = true, Focusable = false };
+            pointerTimer.Tick += (s, e) => FollowPointer();
             UpdateHint();
         }
 
@@ -320,13 +321,16 @@ namespace MacroKit.App
             List<string[]> matches = PlainMacro.SuggestionsFor(typed);
             if (matches.Count == 0) { CloseSuggestions(); return; }
             suggestList.Items.Clear();
+            livePointerText = null;
             foreach (string[] m in matches)
             {
                 var row = new Grid();
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                var code = Ui.Text(m[0], "Text", false, 12.5);
+                bool live = m[0] == PlainMacro.LivePointer;
+                var code = Ui.Text(live ? PointerStepNow() : m[0], "Text", false, 12.5);
                 code.FontFamily = Ui.MonoFont;
+                if (live) livePointerText = code;
                 row.Children.Add(code);
                 var what = Ui.Text(m[1], "Muted", false, 12);
                 what.Margin = new Thickness(18, 0, 0, 0);
@@ -339,6 +343,25 @@ namespace MacroKit.App
             suggestList.SelectedIndex = 0;
             PlaceSuggestions();
             suggest.IsOpen = true;
+            if (livePointerText != null) pointerTimer.Start(); else pointerTimer.Stop();
+        }
+
+        // 1.14.0: the "move mouse to" suggestion follows the pointer while the list is open.
+        readonly DispatcherTimer pointerTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        TextBlock livePointerText;
+
+        static string PointerStepNow()
+        {
+            Native.POINT p;
+            if (!Native.GetCursorPos(out p)) p = new Native.POINT();
+            return PlainMacro.PointerStep(p.X, p.Y);
+        }
+
+        void FollowPointer()
+        {
+            if (livePointerText == null || suggest == null || !suggest.IsOpen) { pointerTimer.Stop(); return; }
+            string now = PointerStepNow();
+            if (livePointerText.Text != now) livePointerText.Text = now;
         }
 
         void PlaceSuggestions()
@@ -352,7 +375,11 @@ namespace MacroKit.App
             suggest.VerticalOffset = caret.Bottom + 3;
         }
 
-        void CloseSuggestions() { if (suggest != null) suggest.IsOpen = false; }
+        void CloseSuggestions()
+        {
+            if (suggest != null) suggest.IsOpen = false;
+            pointerTimer.Stop();
+        }
 
         void Accept()
         {
@@ -360,6 +387,7 @@ namespace MacroKit.App
             CloseSuggestions();
             if (item == null) return;
             string text = (string)item.Tag;
+            if (text == PlainMacro.LivePointer) text = PointerStepNow();   // where the pointer is at the moment Enter or Tab is pressed
             int start, end;
             LineAround(box.CaretIndex, out start, out end);
             int caret = text.EndsWith("\"\"", StringComparison.Ordinal) ? text.Length - 1 : text.Length;

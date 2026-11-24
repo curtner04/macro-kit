@@ -880,7 +880,28 @@ namespace MacroKit.Macros
             var starts = Suggestions.Where(s => s[0].StartsWith(typed, StringComparison.OrdinalIgnoreCase) && !s[0].Equals(typed, StringComparison.OrdinalIgnoreCase));
             var contains = Suggestions.Where(s => typed.Length >= 3 && !s[0].StartsWith(typed, StringComparison.OrdinalIgnoreCase)
                 && (s[0].IndexOf(typed, StringComparison.OrdinalIgnoreCase) >= 0 || s[1].IndexOf(typed, StringComparison.OrdinalIgnoreCase) >= 0));
-            return exact.Concat(starts).Concat(contains).Take(max).ToList();
+            var live = WantsLivePointer(typed) ? new[] { new[] { LivePointer, "Where the pointer is now: move it, press Enter" } } : new string[0][];
+            return live.Concat(exact).Concat(starts).Concat(contains).Take(max).ToList();
+        }
+
+        /// <summary>
+        /// 1.14.0: the suggestion that follows the mouse pointer. The editor shows it as "move mouse to x, y" with the pointer's
+        /// position read live, and Enter or Tab writes the position at that moment, so there is no need to open Pick.
+        /// </summary>
+        public const string LivePointer = "move mouse to (where the pointer is)";
+
+        /// <summary>True while what is typed could still become "move mouse to" (from "mo"), before any numbers are typed.</summary>
+        public static bool WantsLivePointer(string line)
+        {
+            string typed = Regex.Replace((line ?? "").Trim(), @"\s+", " ").ToLowerInvariant();
+            const string step = "move mouse to";
+            return typed.Length >= 2 && (step.StartsWith(typed, StringComparison.Ordinal) || typed == step);
+        }
+
+        /// <summary>The step for a screen point: "move mouse to 640, 400".</summary>
+        public static string PointerStep(int x, int y)
+        {
+            return "move mouse to " + x.ToString(CultureInfo.InvariantCulture) + ", " + y.ToString(CultureInfo.InvariantCulture);
         }
 
         /// <summary>
