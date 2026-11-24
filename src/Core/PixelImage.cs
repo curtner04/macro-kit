@@ -9,15 +9,20 @@ namespace MacroKit.Core
 {
     /// <summary>
     /// 1.13.0: a picture as 0xRRGGBB values, row by row. Saved pictures ({{WAITIMAGE}}, {{CLICKIMAGE}}) live as PNG files in
-    /// &lt;data&gt;\images, and the screen is read into one of these to look for them.
+    /// &lt;data&gt;\images, and the screen is read into one of these to look for them. 1.14.0: a saved picture may have see-through
+    /// pixels (<see cref="Clear"/>, from a PNG's transparency), which match anything, so an icon that isn't a rectangle is found
+    /// on any background.
     /// </summary>
     public sealed class PixelImage
     {
         public readonly int Width, Height;
         public readonly int[] Pixels;
 
-        /// <summary>The smallest and largest side a saved picture may have, in pixels.</summary>
-        public const int MinSide = 4, MaxSide = 256;
+        /// <summary>The smallest and largest side a saved picture may have, in pixels (1.14.0: up to 512, was 256).</summary>
+        public const int MinSide = 4, MaxSide = 512;
+
+        /// <summary>1.14.0: a see-through pixel. It matches whatever is on the screen there. Screen pixels are never this.</summary>
+        public const int Clear = -1;
 
         public PixelImage(int width, int height, int[] pixels)
         {
@@ -51,6 +56,7 @@ namespace MacroKit.Core
 
         static bool Near(int a, int b)
         {
+            if (b == Clear) return true;
             int d = ((a >> 16) & 0xFF) - ((b >> 16) & 0xFF);
             if (d > Tolerance || d < -Tolerance) return false;
             d = ((a >> 8) & 0xFF) - ((b >> 8) & 0xFF);
@@ -67,8 +73,9 @@ namespace MacroKit.Core
         {
             foundX = foundY = -1;
             if (needle == null || needle.Width > Width || needle.Height > Height) return false;
-            int allowed = Math.Max(1, needle.Pixels.Length / AllowedMismatchDivisor);
             int[] samples = SamplePoints(needle);
+            if (samples.Length == 0) return false;   // nothing but see-through pixels
+            int allowed = Math.Max(1, needle.OpaqueCount / AllowedMismatchDivisor);
             int anchor = samples[0];
             int ax = anchor % needle.Width, ay = anchor / needle.Width, anchorColour = needle.Pixels[anchor];
             int sampleAllowed = Math.Max(1, samples.Length / 8);
@@ -105,18 +112,24 @@ namespace MacroKit.Core
         }
 
         // Up to 25 pixels on a 5 by 5 grid, the first one taken from the middle and preferring pixels that differ from their
-        // neighbours' colour, so a plain background doesn't let every place through.
+        // neighbours' colour, so a plain background doesn't let every place through. See-through pixels are never samples; when
+        // the middle is see-through (a ring), the first is the first solid pixel. Empty when the picture is all see-through.
         static int[] SamplePoints(PixelImage p)
         {
             var points = new List<int>();
             int centre = (p.Height / 2) * p.Width + p.Width / 2;
+            if (p.Pixels[centre] == Clear)
+            {
+                centre = Array.FindIndex(p.Pixels, v => v != Clear);
+                if (centre < 0) return new int[0];
+            }
             points.Add(centre);
             for (int gy = 0; gy < 5; gy++)
                 for (int gx = 0; gx < 5; gx++)
                 {
                     int x = (p.Width - 1) * gx / 4, y = (p.Height - 1) * gy / 4;
                     int index = y * p.Width + x;
-                    if (!points.Contains(index)) points.Add(index);
+                    if (p.Pixels[index] != Clear && !points.Contains(index)) points.Add(index);
                 }
             // Put a pixel unlike the centre second, so the first two checks rule out a plain background.
             for (int i = 1; i < points.Count; i++)
@@ -130,13 +143,67 @@ namespace MacroKit.Core
             return points.ToArray();
         }
 
+        /// <summary>1.14.0: how many pixels are solid (not see-through).</summary>
+        public int OpaqueCount
+        {
+            get { int n = 0; foreach (int v in Pixels) if (v != Clear) n++; return n; }
+        }
+
+        /// <summary>
+        /// 1.14.0: the part without see-through rows and columns round the edge (a PNG icon with a transparent margin). Itself when
+        /// there are none; null when every pixel is see-through.
+        /// </summary>
+        public PixelImage TrimClear()
+        {
+            int x0 = Width, y0 = Height, x1 = -1, y1 = -1;
+            for (int y = 0; y < Height; y++)
+                for (int x = 0; x < Width; x++)
+                {
+                    if (Pixels[y * Width + x] == Clear) continue;
+                    if (x < x0) x0 = x;
+                    if (x > x1) x1 = x;
+                    if (y < y0) y0 = y;
+                    if (y > y1) y1 = y;
+                }
+            if (x1 < 0) return null;
+            if (x0 == 0 && y0 == 0 && x1 == Width - 1 && y1 == Height - 1) return this;
+            return Crop(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+        }
+
+        /// <summary>
+        /// 1.14.0: a random solid pixel for {{CLICKIMAGE:name:random}}, as an offset from the picture's top-left corner. It stays a
+        /// sixth of the width and height away from each edge when it can, since a captured button's edge is often background, and
+        /// falls back to any solid pixel, then the middle. <paramref name="pick"/>(n) gives a number from 0 to n - 1.
+        /// </summary>
+        public void RandomSpot(Func<int, int> pick, out int x, out int y)
+        {
+            int mx = Width / 6, my = Height / 6;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                int left = pass == 0 ? mx : 0, top = pass == 0 ? my : 0;
+                int w = Width - 2 * left, h = Height - 2 * top;
+                if (w <= 0 || h <= 0) continue;
+                var spots = new List<int>(w * h);
+                for (int sy = top; sy < top + h; sy++)
+                    for (int sx = left; sx < left + w; sx++)
+                        if (Pixels[sy * Width + sx] != Clear) spots.Add(sy * Width + sx);
+                if (spots.Count == 0) continue;
+                int chosen = spots[Math.Max(0, Math.Min(spots.Count - 1, pick(spots.Count)))];
+                x = chosen % Width;
+                y = chosen / Width;
+                return;
+            }
+            x = Width / 2;
+            y = Height / 2;
+        }
+
         // ---- PNG files ----------------------------------------------------------------------------------------------------------
 
         /// <summary>A WPF picture of this one (for showing it in the app).</summary>
         public BitmapSource ToBitmap()
         {
             var bgra = new int[Pixels.Length];
-            for (int i = 0; i < Pixels.Length; i++) bgra[i] = unchecked((int)0xFF000000) | (Pixels[i] & 0xFFFFFF);
+            for (int i = 0; i < Pixels.Length; i++) bgra[i] = Pixels[i] == Clear ? 0 : unchecked((int)0xFF000000) | (Pixels[i] & 0xFFFFFF);
             BitmapSource source = BitmapSource.Create(Width, Height, 96, 96, PixelFormats.Bgra32, null, bgra, Width * 4);
             source.Freeze();
             return source;
@@ -153,7 +220,10 @@ namespace MacroKit.Core
             }
         }
 
-        /// <summary>Reads a PNG (or any picture WPF reads). Throws InvalidDataException when it isn't one or is too big.</summary>
+        /// <summary>
+        /// Reads a PNG (or any picture WPF reads: JPEG, BMP, GIF, TIFF). 1.14.0: pixels less than half opaque become
+        /// <see cref="Clear"/>. Throws InvalidDataException when it isn't one or is too big.
+        /// </summary>
         public static PixelImage FromPng(byte[] bytes)
         {
             try
@@ -161,17 +231,28 @@ namespace MacroKit.Core
                 using (var stream = new MemoryStream(bytes))
                 {
                     var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-                    BitmapSource frame = decoder.Frames[0];
-                    if (frame.PixelWidth > MaxSide * 4 || frame.PixelHeight > MaxSide * 4) throw new InvalidDataException("The picture is too big.");
-                    var converted = new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0);
-                    var pixels = new int[frame.PixelWidth * frame.PixelHeight];
-                    converted.CopyPixels(pixels, frame.PixelWidth * 4, 0);
-                    for (int i = 0; i < pixels.Length; i++) pixels[i] &= 0xFFFFFF;
-                    return new PixelImage(frame.PixelWidth, frame.PixelHeight, pixels);
+                    return FromBitmap(decoder.Frames[0]);
                 }
             }
             catch (InvalidDataException) { throw; }
             catch (Exception e) { throw new InvalidDataException("It isn't a picture Macro Kit can read.", e); }
+        }
+
+        /// <summary>1.14.0: a WPF picture (a file, the clipboard) as one of these. Throws InvalidDataException when it is too big.</summary>
+        public static PixelImage FromBitmap(BitmapSource frame)
+        {
+            if (frame == null) throw new InvalidDataException("There is no picture.");
+            if (frame.PixelWidth > MaxSide * 4 || frame.PixelHeight > MaxSide * 4) throw new InvalidDataException("The picture is too big.");
+            var converted = new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0);
+            var pixels = new int[frame.PixelWidth * frame.PixelHeight];
+            converted.CopyPixels(pixels, frame.PixelWidth * 4, 0);
+            bool anySolid = false;
+            for (int i = 0; i < pixels.Length && !anySolid; i++) anySolid = ((pixels[i] >> 24) & 0xFF) >= 128;
+            // A picture with no solid pixel at all is one whose alpha means nothing (a screenshot copied as a 32-bit bitmap with
+            // alpha left at 0), so it is read as solid.
+            for (int i = 0; i < pixels.Length; i++)
+                pixels[i] = anySolid && ((pixels[i] >> 24) & 0xFF) < 128 ? Clear : pixels[i] & 0xFFFFFF;
+            return new PixelImage(frame.PixelWidth, frame.PixelHeight, pixels);
         }
 
         // ---- names --------------------------------------------------------------------------------------------------------------

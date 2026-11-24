@@ -182,10 +182,12 @@ namespace MacroKit.Macros
             return "{{WAITIMAGE:" + name.Trim() + (timeoutMs != MacroParser.DefaultWaitImageMs ? ":" + timeoutMs.ToString(CultureInfo.InvariantCulture) : "") + "}}";
         }
 
-        /// <summary>1.13.0, Pro: {{CLICKIMAGE:name}}, wait for a saved picture in the window in front, then click its middle (Macro Kit only).</summary>
-        public static string ClickImage(string name, int timeoutMs)
+        /// <summary>1.13.0, Pro: {{CLICKIMAGE:name}}, wait for a saved picture in the window in front, then click its middle (Macro Kit only).
+        /// 1.14.0: <paramref name="randomSpot"/> clicks a random spot on it instead ({{CLICKIMAGE:name:random}}).</summary>
+        public static string ClickImage(string name, int timeoutMs, bool randomSpot = false)
         {
-            return "{{CLICKIMAGE:" + name.Trim() + (timeoutMs != MacroParser.DefaultWaitImageMs ? ":" + timeoutMs.ToString(CultureInfo.InvariantCulture) : "") + "}}";
+            return "{{CLICKIMAGE:" + name.Trim() + (timeoutMs != MacroParser.DefaultWaitImageMs ? ":" + timeoutMs.ToString(CultureInfo.InvariantCulture) : "")
+                + (randomSpot ? ":random" : "") + "}}";
         }
 
         /// <summary>
