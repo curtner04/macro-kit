@@ -4,7 +4,7 @@
 
 Pictures of any size and shape, from the screen, a file or the clipboard, and clicking a random spot on them.
 
-- **Select area…** (Pictures in the commands panel): Macro Kit steps aside, the screens freeze, and you drag a box around the button or icon, any width and height. Exactly what is in the box is saved, so you no longer have to guess a square size. Esc or a right-click cancels.
+- **Select area…** (Pictures in the commands panel): Macro Kit steps aside, the screens freeze, and you drag a box around the button or icon, any width and height. Exactly what is in the box is saved, so you no longer have to guess a square size. Esc or a right-click cancels. Each screen is copied and shown on its own, so the still copy lines up with your windows on any number of monitors, at any scaling.
 - **From file…** saves a picture file (PNG, JPEG, BMP, GIF or TIFF) as a picture; you can also drop a file on the Pictures group. When the name box is empty, the file's name is used.
 - **Paste** saves the picture on the clipboard, for example one cut out with Win+Shift+S, or a copied picture file.
 - **See-through parts match anything**: a PNG with transparency (an icon that isn't a rectangle) is found on any background, and a see-through margin round it is trimmed when it is saved.

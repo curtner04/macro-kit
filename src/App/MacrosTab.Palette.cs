@@ -543,19 +543,17 @@ namespace MacroKit.App
 
         void PickPictureArea(string name)
         {
-            Int32Rect screens = AreaPicker.VirtualScreen;
-            PixelImage shot = screens.Width > 0 && screens.Height > 0 ? c.Screen.Capture(screens.X, screens.Y, screens.Width, screens.Height) : null;
-            if (shot == null) { c.SetStatus("Macro Kit couldn't read the screen. Try again.", true); return; }
             string what = name.Length > 0 ? "“" + name + "”" : "a picture";
-            Int32Rect? area = AreaPicker.Pick(shot, screens,
+            bool readAny = false;
+            Int32Rect r;
+            PixelImage picked = AreaPicker.Pick(m => { PixelImage p = c.Screen.Capture(m.X, m.Y, m.Width, m.Height); readAny |= p != null; return p; },
                 "Drag a box around the button or icon to save it as " + what + ". Any width and height, up to " + PixelImage.MaxSide + " pixels. Esc cancels.",
-                c.Input.CursorPosition);
-            if (area == null) { c.SetStatus("Select area was cancelled; nothing was saved.", false); return; }
-            Int32Rect r = area.Value;
+                c.Input.CursorPosition, out r);
+            if (!readAny) { c.SetStatus("Macro Kit couldn't read the screen. Try again.", true); return; }
+            if (picked == null) { c.SetStatus("Select area was cancelled; nothing was saved.", false); return; }
             bool switchable;
             WindowInfo window = c.WindowProbe.WindowAt(r.X + r.Width / 2, r.Y + r.Height / 2, out switchable);
-            SavePicture(shot.Crop(r.X - screens.X, r.Y - screens.Y, r.Width, r.Height),
-                window == null || c.Windows.IsOwnWindow(window.Handle) ? "the screen" : WindowName(window), null);
+            SavePicture(picked, window == null || c.Windows.IsOwnWindow(window.Handle) ? "the screen" : WindowName(window), null);
         }
 
         // 1.14.0: From file…

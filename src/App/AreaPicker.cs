@@ -1,18 +1,20 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using MacroKit.Core;
 
 namespace MacroKit.App
 {
     /// <summary>
-    /// 1.14.0: Pictures › Select area…. A still copy of every screen fills a window on top of everything, and you drag a box
-    /// around the button or icon, any size and shape of rectangle, to save it as a picture. Esc or a right-click cancels. What
-    /// is saved is cut from that still copy, so it is exactly what was shown.
+    /// 1.14.0: Pictures › Select area…. Each monitor gets a window on top of everything showing a still copy of that monitor,
+    /// and you drag a box around the button or icon, any size and shape of rectangle, to save it as a picture. Esc, a
+    /// right-click or switching to another app cancels. What is saved is cut from that still copy, so it is exactly what was shown.
     /// </summary>
     internal sealed class AreaPicker : Window
     {
@@ -39,12 +41,15 @@ namespace MacroKit.App
         Point? start;
         Rect selection = Rect.Empty;
 
-        /// <summary>The area dragged, in physical screen pixels; null when it was cancelled.</summary>
-        public Int32Rect? Result { get; private set; }
 
-        AreaPicker(PixelImage shot, Int32Rect bounds, string prompt, ScreenPoint cursor)
+        readonly Session session;
+        readonly PixelImage shot;   // this monitor's still copy
+
+        AreaPicker(PixelImage shot, Int32Rect bounds, string prompt, ScreenPoint cursor, Session session)
         {
             this.bounds = bounds;
+            this.session = session;
+            this.shot = shot;
             Title = "Select an area";
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
@@ -64,7 +69,8 @@ namespace MacroKit.App
                 CornerRadius = new CornerRadius(6),
                 Padding = new Thickness(14, 8, 14, 8),
                 IsHitTestVisible = false,
-                Child = new TextBlock { Text = prompt, Foreground = Brushes.White, FontSize = 14, TextWrapping = TextWrapping.Wrap, MaxWidth = 520 }
+                Visibility = prompt == null ? Visibility.Collapsed : Visibility.Visible,   // only on the screen with the pointer
+                Child = new TextBlock { Text = prompt ?? "", Foreground = Brushes.White, FontSize = 14, TextWrapping = TextWrapping.Wrap, MaxWidth = 520 }
             };
             canvas.Children.Add(dim);
             canvas.Children.Add(outline);
@@ -80,8 +86,6 @@ namespace MacroKit.App
             Loaded += (s, e) =>
             {
                 Cover();
-                Activate();
-                Focus();
                 UpdateDim();
                 // The banner sits near the top, above where the pointer is, so it shows on the screen you are looking at.
                 banner.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -96,7 +100,7 @@ namespace MacroKit.App
                 start = e.GetPosition(canvas);
                 selection = new Rect(start.Value, start.Value);
                 canvas.CaptureMouse();
-                banner.Visibility = Visibility.Collapsed;
+                foreach (AreaPicker p in session.Pickers) p.banner.Visibility = Visibility.Collapsed;
                 Update();
             };
             canvas.MouseMove += (s, e) =>
@@ -114,32 +118,135 @@ namespace MacroKit.App
                 Int32Rect px = ToPixels(selection);
                 if (px.Width < PixelImage.MinSide || px.Height < PixelImage.MinSide)
                 {
-                    // A click without a drag: show the instructions again.
+                    // A click without a drag: show the instructions again, on this screen.
                     selection = Rect.Empty;
-                    banner.Visibility = Visibility.Visible;
+                    AreaPicker withText = session.Pickers.Find(p => ((TextBlock)p.banner.Child).Text.Length > 0);
+                    if (withText != null) ShowBanner(((TextBlock)withText.banner.Child).Text);
                     Update();
                     return;
                 }
-                Result = px;
-                Close();
+                session.Finish(px, this);
             };
-            MouseRightButtonUp += (s, e) => Close();
-            KeyDown += (s, e) => { if (e.Key == Key.Escape) Close(); };
-            // Alt+Tab away (or a click on another screen's taskbar) cancels, once it has been in front.
-            bool wasActive = false;
-            Activated += (s, e) => wasActive = true;
-            Deactivated += (s, e) => { if (wasActive && IsVisible && start == null) Close(); };
+            MouseRightButtonUp += (s, e) => session.Finish(null);
+            KeyDown += (s, e) => { if (e.Key == Key.Escape) session.Finish(null); };
+            Closed += (s, e) => session.Finish(null);   // Alt+F4 and the like
+            // Switching to another app (Alt+Tab, a click on a taskbar) cancels, once a picker has been in front. Going from one
+            // screen's picker to another's does not: the check waits until the other one has been activated.
+            Activated += (s, e) => session.WasActive = true;
+            Deactivated += (s, e) => Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+            {
+                if (session.WasActive && !session.Done && !session.Pickers.Exists(p => p.IsActive || p.start != null)) session.Finish(null);
+            }));
         }
 
         /// <summary>
         /// Shows the picker over a still copy of the screens (<paramref name="shot"/>, which covers <paramref name="bounds"/>) and
         /// waits for a box to be dragged. Null when it was cancelled.
         /// </summary>
-        public static Int32Rect? Pick(PixelImage shot, Int32Rect bounds, string prompt, ScreenPoint cursor)
+        public static PixelImage Pick(Func<Int32Rect, PixelImage> capture, string prompt, ScreenPoint cursor, out Int32Rect area)
         {
-            var picker = new AreaPicker(shot, bounds, prompt, cursor);
-            picker.ShowDialog();
-            return picker.Result;
+            area = Int32Rect.Empty;
+            // 1.14.0 fix: every monitor is copied on its own and gets its own picker. Copying all the screens as one rectangle cut
+            // the copy off at 7680 pixels wide, and one window stretched across screens of different scaling, so on a wide desk
+            // the still copy came out stretched and the windows seemed to jump.
+            var session = new Session();
+            foreach (Int32Rect monitor in Monitors(VirtualScreen))
+            {
+                PixelImage slice = capture(monitor);
+                if (slice == null || slice.Width != monitor.Width || slice.Height != monitor.Height) continue;   // a screen that can't be read
+                bool here = cursor.X >= monitor.X && cursor.X < monitor.X + monitor.Width && cursor.Y >= monitor.Y && cursor.Y < monitor.Y + monitor.Height;
+                session.Pickers.Add(new AreaPicker(slice, monitor, here ? prompt : null, cursor, session));
+            }
+            if (session.Pickers.Count == 0) return null;
+            if (!session.Pickers.Exists(p => p.banner.Visibility == Visibility.Visible)) session.Pickers[0].ShowBanner(prompt);
+            foreach (AreaPicker p in session.Pickers) p.Show();
+            (session.Pickers.Find(p => p.banner.Visibility == Visibility.Visible) ?? session.Pickers[0]).Activate();
+            Dispatcher.PushFrame(session.Frame);
+            if (session.Result == null || session.Chosen == null) return null;
+            area = session.Result.Value;
+            AreaPicker from = session.Chosen;
+            return from.shot.Crop(area.X - from.bounds.X, area.Y - from.bounds.Y, area.Width, area.Height);
+        }
+
+        /// <summary>
+        /// Self-test: opens a picker on every monitor (over blank copies), waits until they are placed, and returns what is wrong:
+        /// a picker not exactly on its monitor, or not one physical pixel per pixel of its copy. Then it cancels them.
+        /// </summary>
+        internal static List<string> CheckCover(Func<Int32Rect, PixelImage> capture)
+        {
+            var problems = new List<string>();
+            var session = new Session();
+            foreach (Int32Rect monitor in Monitors(VirtualScreen))
+            {
+                PixelImage slice = capture(monitor);
+                if (slice == null || slice.Width != monitor.Width || slice.Height != monitor.Height)
+                {
+                    problems.Add("the copy of " + monitor.X + "," + monitor.Y + " " + monitor.Width + "x" + monitor.Height + " came out " + (slice == null ? "empty" : slice.Width + "x" + slice.Height));
+                    continue;
+                }
+                session.Pickers.Add(new AreaPicker(slice, monitor, session.Pickers.Count == 0 ? "Self test" : null, new ScreenPoint(monitor.X, monitor.Y), session));
+            }
+            if (session.Pickers.Count == 0) { problems.Add("no monitors"); return problems; }
+            foreach (AreaPicker p in session.Pickers) p.Show();
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
+            timer.Tick += (s, e) =>
+            {
+                timer.Stop();
+                foreach (AreaPicker p in session.Pickers)
+                {
+                    Rect r;
+                    Int32Rect b = p.bounds;
+                    if (!NativeUi.TryGetRect(p, out r)) { problems.Add("no rectangle for " + b); continue; }
+                    if (Math.Abs(r.X - b.X) > 1 || Math.Abs(r.Y - b.Y) > 1 || Math.Abs(r.Width - b.Width) > 1 || Math.Abs(r.Height - b.Height) > 1)
+                        problems.Add("picker for " + b.X + "," + b.Y + " " + b.Width + "x" + b.Height + " sits at " + r);
+                    double dpi = VisualTreeHelper.GetDpi(p).DpiScaleX;
+                    if (Math.Abs(p.Scale - dpi) > 0.02) problems.Add("picker for " + b.X + "," + b.Y + " draws " + p.Scale.ToString("0.00") + " pixels per unit on a " + dpi.ToString("0.00") + " screen");
+                }
+                session.Finish(null);
+            };
+            timer.Start();
+            Dispatcher.PushFrame(session.Frame);
+            return problems;
+        }
+
+        /// <summary>The monitors, in physical pixels, clipped to <paramref name="bounds"/>.</summary>
+        static List<Int32Rect> Monitors(Int32Rect bounds)
+        {
+            var list = new List<Int32Rect>();
+            foreach (System.Windows.Forms.Screen screen in System.Windows.Forms.Screen.AllScreens)
+            {
+                System.Drawing.Rectangle b = screen.Bounds;
+                int x0 = Math.Max(b.Left, bounds.X), y0 = Math.Max(b.Top, bounds.Y);
+                int x1 = Math.Min(b.Right, bounds.X + bounds.Width), y1 = Math.Min(b.Bottom, bounds.Y + bounds.Height);
+                if (x1 > x0 && y1 > y0) list.Add(new Int32Rect(x0, y0, x1 - x0, y1 - y0));
+            }
+            return list;
+        }
+
+        /// <summary>The pickers shown together: the first to finish (a box, Esc, a right-click, another app) closes them all.</summary>
+        sealed class Session
+        {
+            public readonly List<AreaPicker> Pickers = new List<AreaPicker>();
+            public readonly DispatcherFrame Frame = new DispatcherFrame();
+            public Int32Rect? Result;
+            public AreaPicker Chosen;   // the screen the box was dragged on
+            public bool Done, WasActive;
+
+            public void Finish(Int32Rect? result, AreaPicker chosen = null)
+            {
+                if (Done) return;
+                Done = true;
+                Result = result;
+                Chosen = chosen;
+                foreach (AreaPicker p in Pickers) { try { p.Close(); } catch (InvalidOperationException) { } }
+                Frame.Continue = false;
+            }
+        }
+
+        void ShowBanner(string prompt)
+        {
+            ((TextBlock)banner.Child).Text = prompt;
+            banner.Visibility = Visibility.Visible;
         }
 
         // Physical pixels per WPF unit in this window (it covers the whole virtual screen, whatever its DPI).

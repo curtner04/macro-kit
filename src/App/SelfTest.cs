@@ -1592,6 +1592,12 @@ namespace MacroKit.App
                     main.Macros.ClearPictureName();
                 }
             });
+            Step("Select area puts a still copy on every monitor, each exactly on its screen at that screen's scaling", () =>
+            {
+                // The hidden desktop can't be read, so each screen gets a blank copy of its real size.
+                List<string> problems = AreaPicker.CheckCover(m => new PixelImage(m.Width, m.Height, new int[m.Width * m.Height]));
+                if (problems.Count > 0) throw new Exception(string.Join("; ", problems));
+            });
             Step("parse preview counts steps and problems", () =>
             {
                 main.Macros.SetScript("{{CTRL}{C}}{{PAUSE:50}}");
