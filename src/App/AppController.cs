@@ -1116,6 +1116,8 @@ namespace MacroKit.App
                     }
                 }
             }
+            // A hook Windows dropped earlier sees nothing and would end the take with "Nothing was recorded.", so put it back first.
+            if (!hook.ReinstallHooks()) Log.Warn("The input hooks could not be reinstalled before recording; using the ones in place.");
             ActivityInfo activity = Begin(ActivityKind.Recording, "Recording", origin);
             WarnIfTargetIsElevated(activity);
             GetOutOfTheWay(true);

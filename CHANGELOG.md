@@ -1,5 +1,11 @@
 # Macro Kit changelog
 
+## 1.14.1 - 2026-11-28
+
+Recording works again after Macro Kit has been running a long time.
+
+- **Record** no longer ends with *Nothing was recorded* when your keys and clicks were real. Windows can quietly switch off Macro Kit's keyboard and mouse watcher, for example after a busy moment or sleep, while hotkeys keep working. Every recording now turns the watcher back on as it starts.
+
 ## 1.14.0 - 2026-11-24
 
 Pictures of any size and shape, from the screen, a file or the clipboard, and clicking a random spot on them.

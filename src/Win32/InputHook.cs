@@ -123,6 +123,24 @@ namespace MacroKit.Win32
             return ok;
         }
 
+        /// <summary>
+        /// Puts the keyboard and mouse hooks back in, new before old. Windows can drop a low-level hook without a word (a callback
+        /// it thought too slow, sleep, a busy PC), and a dropped hook sees no input at all, so the slow and late checks never fire.
+        /// Recording calls this as it starts so a take is never silently empty. False when the hook is not running or it failed.
+        /// </summary>
+        public bool ReinstallHooks()
+        {
+            return RunOnHookThread(() =>
+            {
+                bool ok = true;
+                try { InstallKeyboard(); }
+                catch (Exception ex) { ok = false; Log.Error("Could not reinstall the keyboard hook.", ex); }
+                try { InstallMouse(); }
+                catch (Exception ex) { ok = false; Log.Error("Could not reinstall the mouse hook.", ex); }
+                return ok;
+            });
+        }
+
         public void UnregisterHotkey(int id)
         {
             RunOnHookThread(() =>
