@@ -637,6 +637,14 @@ namespace MacroKit.Macros
                             variables["IMAGE_Y"] = cy.ToString(CultureInfo.InvariantCulture);
                             if (step.Kind == StepKind.ClickImage)
                             {
+                                // 1.14.0, {{CLICKIMAGE:name:random}}: a random solid spot on the picture ($IMAGE_X / $IMAGE_Y stay its middle).
+                                if (step.RandomSpot)
+                                {
+                                    int rx, ry;
+                                    picture.RandomSpot(owner.PickRandom, out rx, out ry);
+                                    cx = window.Left + x + rx;
+                                    cy = window.Top + y + ry;
+                                }
                                 Input.MouseMoveTo(cx, cy);
                                 Click(MouseButton.Left);
                             }

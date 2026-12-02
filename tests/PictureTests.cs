@@ -282,6 +282,153 @@ namespace MacroKit.Tests
             });
         }
 
+        // ---------- 1.14.0: see-through pixels, any size, a random spot ----------
+
+        // The Button() picture with a see-through margin of 2 pixels on every side and see-through corners inside it.
+        static PixelImage ButtonWithClearEdges()
+        {
+            PixelImage b = Button();
+            int w = b.Width + 4, h = b.Height + 4;
+            var pixels = new int[w * h];
+            for (int i = 0; i < pixels.Length; i++) pixels[i] = PixelImage.Clear;
+            for (int y = 0; y < b.Height; y++)
+                for (int x = 0; x < b.Width; x++)
+                {
+                    bool corner = (x == 0 || x == b.Width - 1) && (y == 0 || y == b.Height - 1);
+                    pixels[(y + 2) * w + x + 2] = corner ? PixelImage.Clear : b[x, y];
+                }
+            return new PixelImage(w, h, pixels);
+        }
+
+        [Test]
+        public static void SeeThroughPixelsMatchAnything()
+        {
+            PixelImage icon = ButtonWithClearEdges();
+            foreach (int background in new[] { 0xF0F0F0, 0x101010, 0x40A040 })
+            {
+                var screen = new int[60 * 40];
+                for (int i = 0; i < screen.Length; i++) screen[i] = background;
+                PixelImage solid = Button();
+                for (int y = 0; y < solid.Height; y++)
+                    for (int x = 0; x < solid.Width; x++)
+                        if (!((x == 0 || x == solid.Width - 1) && (y == 0 || y == solid.Height - 1))) screen[(y + 20) * 60 + x + 30] = solid[x, y];
+                int fx, fy;
+                Assert.True(new PixelImage(60, 40, screen).Find(icon, out fx, out fy), "found on #" + background.ToString("X6"));
+                Assert.Equal(28, fx);
+                Assert.Equal(18, fy);
+            }
+            var allClear = new PixelImage(4, 4, Enumerable.Repeat(PixelImage.Clear, 16).ToArray());
+            int ax, ay;
+            Assert.False(new PixelImage(10, 10, new int[100]).Find(allClear, out ax, out ay), "a picture with nothing solid is never found");
+        }
+
+        [Test]
+        public static void TransparencyIsKeptInTheFileAndTrimmed()
+        {
+            PixelImage icon = ButtonWithClearEdges();
+            PixelImage back = PixelImage.FromPng(icon.ToPng());
+            Assert.SequenceEqual(icon.Pixels, back.Pixels, "see-through pixels come back see-through");
+            PixelImage trimmed = back.TrimClear();
+            Assert.Equal(8, trimmed.Width);
+            Assert.Equal(6, trimmed.Height);
+            Assert.Equal(PixelImage.Clear, trimmed[0, 0], "a see-through corner inside it stays");
+            Assert.Equal(Button()[1, 0], trimmed[1, 0]);
+            PixelImage plain = Button();
+            Assert.True(ReferenceEquals(plain, plain.TrimClear()), "nothing to trim");
+
+            // A picture whose alpha is 0 everywhere (a screenshot copied as a 32-bit bitmap) is read as solid.
+            var bgra = new int[] { 0x00102030, 0x00405060, 0x00708090, 0x00A0B0C0 };
+            var source = System.Windows.Media.Imaging.BitmapSource.Create(2, 2, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null, bgra, 8);
+            Assert.SequenceEqual(new[] { 0x102030, 0x405060, 0x708090, 0xA0B0C0 }, PixelImage.FromBitmap(source).Pixels);
+        }
+
+        [Test]
+        public static void PicturesCanBeAnyRectangleUpTo512()
+        {
+            Assert.Equal(512, PixelImage.MaxSide);
+            var wide = new PixelImage(300, 20, new int[6000]);
+            Assert.Equal(300, PixelImage.FromPng(wide.ToPng()).Width);
+        }
+
+        [Test]
+        public static void RandomSpotStaysOnSolidPixelsAwayFromTheEdge()
+        {
+            var big = new PixelImage(60, 30, new int[1800]);
+            var seen = new HashSet<string>();
+            var rng = new Random(7);
+            for (int i = 0; i < 400; i++)
+            {
+                int x, y;
+                big.RandomSpot(n => rng.Next(n), out x, out y);
+                Assert.True(x >= 10 && x < 50 && y >= 5 && y < 25, "inside, away from the edges: " + x + "," + y);
+                seen.Add(x + "," + y);
+            }
+            Assert.True(seen.Count > 100, "spread out: " + seen.Count);
+
+            int px, py;
+            big.RandomSpot(n => 0, out px, out py);
+            Assert.Equal(10, px);
+            Assert.Equal(5, py);
+            big.RandomSpot(n => n - 1, out px, out py);
+            Assert.Equal(49, px);
+            Assert.Equal(24, py);
+
+            // Only solid pixels: a ring whose inside is see-through.
+            var ring = new int[12 * 12];
+            for (int y = 0; y < 12; y++)
+                for (int x = 0; x < 12; x++)
+                    ring[y * 12 + x] = x >= 3 && x <= 8 && y >= 3 && y <= 8 ? PixelImage.Clear : 0x3050A0;
+            var ringImage = new PixelImage(12, 12, ring);
+            for (int i = 0; i < 200; i++)
+            {
+                int x, y;
+                ringImage.RandomSpot(n => rng.Next(n), out x, out y);
+                Assert.True(ringImage[x, y] != PixelImage.Clear, "a solid pixel: " + x + "," + y);
+            }
+        }
+
+        [Test]
+        public static void ClickImageCanClickARandomSpot()
+        {
+            WithPro(true, () =>
+            {
+                MacroStep step = MacroParser.Parse("{{CLICKIMAGE:Save button:random}}", false).Steps.Single();
+                Assert.True(step.RandomSpot);
+                Assert.Equal(MacroParser.DefaultWaitImageMs, step.Ms);
+                Assert.Equal("Click a random spot on the picture “Save button” in the window (waits up to 10 seconds)", step.Describe());
+                step = MacroParser.Parse("{{CLICKIMAGE:Save button:2500:RANDOM}}", false).Steps.Single();
+                Assert.True(step.RandomSpot);
+                Assert.Equal(2500, step.Ms);
+                Assert.False(MacroParser.Parse("{{CLICKIMAGE:Save button:2500}}", false).Steps.Single().RandomSpot);
+                Assert.False(MacroParser.Parse("{{WAITIMAGE:Save button:random}}", false).Ok, "waiting has no spot to pick");
+                Assert.False(MacroParser.Parse("{{CLICKIMAGE:Save button:random:2500}}", false).Ok, "random goes last");
+                Assert.True(MacroParser.Parse("{{VARSET:t:3000}}{{CLICKIMAGE:a:$t:random}}", false).Ok, "a time from a variable");
+
+                Assert.Equal("{{CLICKIMAGE:Save button:random}}", MacroScript.ClickImage("Save button", MacroParser.DefaultWaitImageMs, true));
+                Assert.Equal("{{CLICKIMAGE:Save button:5000:random}}", MacroScript.ClickImage("Save button", 5000, true));
+                Assert.Equal("click picture Save button at random", PlainMacro.ToPlain("{{CLICKIMAGE:Save button:random}}", false));
+                Assert.Equal("click picture Save button at random 5s", PlainMacro.ToPlain("{{CLICKIMAGE:Save button:5000:random}}", false));
+                Assert.Equal("{{CLICKIMAGE:Save button:5000:random}}", PlainMacro.ToScript("click picture Save button at random 5s").Script);
+                Assert.Equal("{{CLICKIMAGE:Save button:5000:random}}", PlainMacro.ToScript("click picture Save button 5s randomly").Script);
+                Assert.Equal("{{CLICKIMAGE:ok:random}}", PlainMacro.ToScript("click image ok anywhere").Script);
+                Assert.Equal("{{CLICKIMAGE:Pick at random}}", PlainMacro.ToPlain("{{CLICKIMAGE:Pick at random}}", false), "a name that reads like random stays as code");
+
+                // Running it: the picture is at 320,180 (8 by 6, so the middle is 324,183); the spot is picked from its inside.
+                var input = new FakeInputSink();
+                var windows = new FakeWindowSystem();
+                var clock = new FakeClock();
+                Excel(windows);
+                PixelImage picture = Button();
+                var screen = new FakeScreen { PixelAt = ScreenWith(picture, () => 320, () => 180, () => true) };
+                MacroRunner runner = Runner(input, windows, clock, screen, picture);
+                runner.PickRandom = n => n - 1;
+                RunResult result = Run(runner, "{{CLICKIMAGE:Save button:random}}{{MOUSEXY:$IMAGE_X,$IMAGE_Y}}");
+                Assert.True(result.Completed, result.Error);
+                // 8 by 6 keeps 1 pixel from each edge (a sixth), so the last spot is (6, 4).
+                Assert.SequenceEqual(new[] { "moveto 326,184", "button Left down", "button Left up", "moveto 324,183" }, input.Log, "$IMAGE_X and $IMAGE_Y stay the middle");
+            });
+        }
+
         [Test]
         public static void PictureStepsStopWithAClearReason()
         {

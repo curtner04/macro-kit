@@ -261,7 +261,7 @@ Tips:
 
 3. In the list of groups that opens under the steps, click **Pictures**.
 
-![The Pictures group: the name and size of the picture, Capture, then Wait for it or Click it.](pictures.png)
+![The Pictures group: the picture's name, Select area, From file, Paste and Capture, then Wait for it or Click it.](pictures.png)
 
 **Show me**, at the top of this guide, does all of that for you and outlines the place in red.
 
@@ -269,14 +269,18 @@ Tips:
 
 1. Open the **Pictures** group, as above.
 2. Type a name for the picture, such as *Save button*. Leave it empty and it is called *Picture 1*, *Picture 2* and so on.
-3. The box beside the name is the picture's size: a square 48 pixels across unless you change it (8 to 256).
-4. Press **Capture…**, switch to the other window, and point at the middle of the button within 3 seconds.
-5. Macro Kit saves the square around the pointer and shows it beside **Wait for it**. Capturing again with the same name replaces it.
+3. Save it one of the four ways below. The picture shows beside **Wait for it**, and saving again with the same name replaces it.
+
+- **Select area…**: Macro Kit steps aside and the screens freeze. Drag a box around the button or icon, any width and height up to 512 pixels; what is in the box is saved. Esc or a right-click cancels.
+- **From file…**: choose a picture file (PNG, JPEG, BMP, GIF or TIFF), or drop one on the Pictures group. With the name box empty, the file's name is used.
+- **Paste**: the picture on the clipboard, such as one you cut out with Win+Shift+S.
+- **Capture…**: a square round the pointer, 48 pixels across unless you change the box beside it. Press it, switch to the other window, and point at the middle of the button within 3 seconds.
 
 **Use it**
 
 - **Wait for it** adds `wait for picture Save button`: the macro waits until the picture shows, then carries on.
 - **Click it** adds `click picture Save button`: the macro waits for the picture, then moves the pointer to its middle and clicks it with the left button.
+- Tick **Random spot** before **Click it** and it adds `click picture Save button at random`: each click lands somewhere different on the picture, a sixth of its width and height away from its edges. Code: `{{CLICKIMAGE:Save button:random}}`.
 - Change **up to** first to say how many seconds it may wait. It is 10 unless you say, up to an hour.
 
 **How it works**
@@ -301,6 +305,7 @@ Code: `{{FOCUS:Excel}}{{CLICKIMAGE:Save button}}{{PAUSE:500}}Saved`
 - Capture something that looks the same every time: an icon or a button's border, not text that changes, such as a file name or a count.
 - Many buttons light up while the pointer is on them, so the captured picture shows them lit, and the macro looks for that. If a button changes under the pointer, point just beside it and make the size bigger, so the square still covers the button.
 - Smaller pictures are found faster, but they need enough detail not to match something else. 32 to 64 pixels is a good start.
+- See-through parts of a PNG match anything, so an icon that isn't a rectangle is found on any background. A see-through margin round it is trimmed off.
 - A picture is found only at the size it was captured. After changing Windows' display scaling, or zooming in the program, capture it again.
 - A dark or light theme changes colours. Capture the button the way it will look when the macro runs.
 - Pictures are saved as PNG files in the data folder's `images` folder. **Open folder** shows them, to rename or delete them. The file's name is the picture's name, so a macro that uses it needs the new name after a rename.

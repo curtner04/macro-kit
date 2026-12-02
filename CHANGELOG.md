@@ -1,5 +1,30 @@
 # Macro Kit changelog
 
+## 1.15.0 - 2026-12-02
+
+Make Macro Kit bigger on a 4K screen.
+
+- **Size** (Settings › Behavior): Macro Kit's text and buttons can be 80% to 200% of their normal size, without changing the rest of Windows. On a 4K screen at 100% scaling everything was tiny and there was no way to make Macro Kit alone bigger. Dialogs, menus, tooltips, drop-down lists, the Deck and the status popup grow with it, and the size is remembered.
+- **Ctrl +** and **Ctrl −** (or Ctrl + mouse wheel) make the window bigger or smaller from any tab, and **Ctrl+0** puts it back to 100%. The status line says the new size.
+
+## 1.14.1 - 2026-11-28
+
+Recording works again after Macro Kit has been running a long time.
+
+- **Record** no longer ends with *Nothing was recorded* when your keys and clicks were real. Windows can quietly switch off Macro Kit's keyboard and mouse watcher, for example after a busy moment or sleep, while hotkeys keep working. Every recording now turns the watcher back on as it starts.
+
+## 1.14.0 - 2026-11-24
+
+Pictures of any size and shape, from the screen, a file or the clipboard, and clicking a random spot on them.
+
+- **Select area…** (Pictures in the commands panel): Macro Kit steps aside, the screens freeze, and you drag a box around the button or icon, any width and height. Exactly what is in the box is saved, so you no longer have to guess a square size. Esc or a right-click cancels. Each screen is copied and shown on its own, so the still copy lines up with your windows on any number of monitors, at any scaling.
+- **From file…** saves a picture file (PNG, JPEG, BMP, GIF or TIFF) as a picture; you can also drop a file on the Pictures group. When the name box is empty, the file's name is used.
+- **Paste** saves the picture on the clipboard, for example one cut out with Win+Shift+S, or a copied picture file.
+- **See-through parts match anything**: a PNG with transparency (an icon that isn't a rectangle) is found on any background, and a see-through margin round it is trimmed when it is saved.
+- **Click a random spot**: tick **Random spot** before **Click it**, or write `{{CLICKIMAGE:Save button:random}}` (plain line: *click picture Save button at random*), and each click lands on a different spot on the picture, a sixth of its size away from its edges and never on a see-through part. `$IMAGE_X` and `$IMAGE_Y` still hold its middle.
+- Pictures can now be up to 512 pixels on a side (they were 256). **Capture…** still saves a square round the pointer.
+- **Move the mouse to where the pointer is**: type `mo` (or more of *move mouse to*) and the first suggestion follows the pointer live, like *move mouse to 1966, 1370*. Move the pointer to the spot and press Enter or Tab to write that position, without opening Pick.
+
 ## 1.13.6 - 2026-11-23
 
 Entering a license key works.

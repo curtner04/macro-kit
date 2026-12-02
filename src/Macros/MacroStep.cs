@@ -47,7 +47,8 @@ namespace MacroKit.Macros
         public int Jump = -1;          // Flow steps: LoopStart -> its LoopEnd, LoopEnd -> its LoopStart, If / IfWindow -> its Else or EndIf, Else -> its EndIf,
                                        // SwitchStart / RandomStart / Or -> the block's end
         public int[] Branches;         // SwitchStart / RandomStart: the index of the step each choice follows (the start itself, then every Or)
-        public bool Relative;          // Volume: Count is a change (+10 / -10) rather than a level
+        public bool RandomSpot;        // 1.14.0, ClickImage: click a random spot on the picture instead of its middle
+        public bool Relative;        // Volume: Count is a change (+10 / -10) rather than a level
         public string Left;            // If: the two sides (with $names still to be filled in) and the comparison
         public string Op;
         public string Right;
@@ -162,7 +163,9 @@ namespace MacroKit.Macros
                 case StepKind.WaitPixel: return "Wait until " + X + ", " + Y + " in the window is " + MacroParser.FormatColor(Color) + " (up to " + Seconds(Ms) + ")";
                 case StepKind.AskInput: return "Ask for $" + Var + (string.IsNullOrEmpty(Value) ? "" : ": “" + Shorten(Value) + "”");
                 case StepKind.WaitImage: return "Wait for the picture “" + Shorten(Value) + "” in the window (up to " + Seconds(Ms) + ")";
-                case StepKind.ClickImage: return "Click the picture “" + Shorten(Value) + "” in the window (waits up to " + Seconds(Ms) + ")";
+                case StepKind.ClickImage:
+                    if (RandomSpot) return "Click a random spot on the picture “" + Shorten(Value) + "” in the window (waits up to " + Seconds(Ms) + ")";
+                    return "Click the picture “" + Shorten(Value) + "” in the window (waits up to " + Seconds(Ms) + ")";
             }
             return Kind.ToString();
         }

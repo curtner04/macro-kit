@@ -915,6 +915,35 @@ namespace MacroKit.Tests
         }
 
         [Test]
+        public static void UiScaleDefaultsTo100PercentAndRoundTrips()
+        {
+            Assert.Equal(1.0, new AppSettings().UiScale);
+            // A settings file from before 1.15.0 has no UiScale: it stays at 100%.
+            Assert.Equal(1.0, Json.Deserialize<AppSettings>("{\"Schema\":1,\"DeckColumns\":4}").UiScale);
+            var back = Json.Deserialize<AppSettings>(Json.Serialize(new AppSettings { UiScale = 1.5 }));
+            Assert.Equal(1.5, back.UiScale);
+        }
+
+        [Test]
+        public static void UiScalesAreKeptInRangeAndStepThroughTheList()
+        {
+            Assert.Equal(1.0, UiScales.Normal(0));
+            Assert.Equal(1.0, UiScales.Normal(double.NaN));
+            Assert.Equal(1.0, UiScales.Normal(-2));
+            Assert.Equal(0.8, UiScales.Normal(0.3));
+            Assert.Equal(2.0, UiScales.Normal(9));
+            Assert.Equal(1.1, UiScales.Step(1.0, 1));
+            Assert.Equal(0.9, UiScales.Step(1.0, -1));
+            Assert.Equal(1.5, UiScales.Step(1.3, 1), "a size between steps goes to the next one up");
+            Assert.Equal(1.25, UiScales.Step(1.3, -1), "and to the next one down");
+            Assert.Equal(2.0, UiScales.Step(2.0, 1), "the largest stays the largest");
+            Assert.Equal(0.8, UiScales.Step(0.8, -1), "the smallest stays the smallest");
+            Assert.Equal(Array.IndexOf(UiScales.Steps, 1.25), UiScales.NearestStep(1.3));
+            Assert.Equal("125%", UiScales.Label(1.25));
+            Assert.Equal("100%", UiScales.Label(0));
+        }
+
+        [Test]
         public static void ListsOfStringsAndObjectsRoundTrip()
         {
             var s = new AppSettings();

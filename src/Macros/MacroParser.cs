@@ -388,14 +388,19 @@ namespace MacroKit.Macros
 
                     case "WAITIMAGE":
                     case "CLICKIMAGE":
-                        // 1.13.0, Pro: {{WAITIMAGE:name}} or {{CLICKIMAGE:name:5000}}, a picture saved in the palette's Pictures group
-                        if (args.Length < 1 || args.Length > 2 || args[0].Trim().Length == 0)
-                            return tag + " needs the name of a saved picture, like {{" + name + ":Save button}}, and optionally a time limit in ms, like {{" + name + ":Save button:5000}}.";
+                        // 1.13.0, Pro: {{WAITIMAGE:name}} or {{CLICKIMAGE:name:5000}}, a picture saved in the palette's Pictures group.
+                        // 1.14.0: {{CLICKIMAGE:name:random}} or {{CLICKIMAGE:name:5000:random}} clicks a random spot on it.
+                        bool randomSpot = name == "CLICKIMAGE" && args.Length >= 2 && args.Length <= 3
+                            && string.Equals(args[args.Length - 1].Trim(), "random", StringComparison.OrdinalIgnoreCase);
+                        int timeArgs = args.Length - (randomSpot ? 1 : 0);
+                        if (args.Length < 1 || timeArgs > 2 || args[0].Trim().Length == 0)
+                            return tag + " needs the name of a saved picture, like {{" + name + ":Save button}}, and optionally a time limit in ms, like {{" + name + ":Save button:5000}}"
+                                + (name == "CLICKIMAGE" ? ", and :random to click a random spot on it, like {{CLICKIMAGE:Save button:random}}." : ".");
                         string picture = args[0].Trim();
                         if (!PixelImage.IsValidName(picture)) return PixelImage.NameRule + " Check the name in " + tag + ".";
                         n = DefaultWaitImageMs;
-                        if (args.Length == 2 && !Number(args[1], 100, MaxPauseMs, out n)) return "The time limit in " + tag + " must be a whole number of milliseconds from 100 to 3,600,000.";
-                        step.Kind = name == "WAITIMAGE" ? StepKind.WaitImage : StepKind.ClickImage; step.Value = picture; step.Ms = n;
+                        if (timeArgs == 2 && !Number(args[1], 100, MaxPauseMs, out n)) return "The time limit in " + tag + " must be a whole number of milliseconds from 100 to 3,600,000.";
+                        step.Kind = name == "WAITIMAGE" ? StepKind.WaitImage : StepKind.ClickImage; step.Value = picture; step.Ms = n; step.RandomSpot = randomSpot;
                         return null;
                 }
                 return "Unknown key or command “" + name + "”.";

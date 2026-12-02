@@ -34,6 +34,9 @@ namespace MacroKit.App
         {
             c = controller;
             wantTray = useTray;
+            // 1.15.0: Macro Kit's own size, before any window is made; a change in Settings, Ctrl +/− or an import follows below.
+            UiZoom.Set(c.Settings.UiScale);
+            c.Edited += parts => { if ((parts & SaveParts.Settings) != 0) UiZoom.Set(c.Settings.UiScale); };
             Main = new MainWindow(c, this);
             pill = new RunPill(c);
             recBar = new RecorderBar(c);

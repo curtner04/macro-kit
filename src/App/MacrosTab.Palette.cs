@@ -369,23 +369,45 @@ namespace MacroKit.App
             AutomationProperties.SetName(pictureName, "Picture name");
             AutomationProperties.SetName(pictureSize, "Picture size in pixels");
             AutomationProperties.SetName(waitPictureSeconds, "Seconds to wait for the picture");
-            pictureName.ToolTip = "A name for the picture, such as Save button. Pick a saved one or type a new name before Capture.";
+            pictureName.ToolTip = "A name for the picture, such as Save button. Pick a saved one, or type a new name before you save one.";
             pictureName.DropDownOpened += (s, e) => FillCombo(pictureName, c.Storage.ListImages());
             pictureName.LostKeyboardFocus += (s, e) => ShowPicturePreview();
             pictureName.SelectionChanged += (s, e) => pictureName.Dispatcher.BeginInvoke(new Action(ShowPicturePreview));
             pictureSize.ToolTip = "How big a square to capture around the pointer, in pixels. Keep it small: just the button or icon, not the space around it.";
             AutomationProperties.SetName(picturePreview, "The saved picture");
             capturePicture = Ui.Button("Capture…", CapturePicture, "Small", "Point at the button or icon in the other window. After 3 seconds a square around the pointer is saved under this name.");
-            var captureRow = Ui.WrapRow(6, Ui.Text("Name", "Muted", false, 12), pictureName, pictureSize, Ui.Text("px", "Muted", false, 12), capturePicture,
+            // 1.14.0: drag a box of any size around it, choose a picture file, or paste one (Win+Shift+S, then Paste).
+            var nameRow = Ui.WrapRow(6, Ui.Text("Name", "Muted", false, 12), pictureName,
+                Ui.Button("Select area…", SelectPictureArea, "Small", "Macro Kit hides and freezes the screen. Drag a box around the button or icon, any width and height, to save exactly that under this name. Esc cancels."),
+                Ui.Button("From file…", ChoosePictureFile, "Small", "Save a picture file (PNG, JPEG, BMP or GIF) under this name. See-through parts of a PNG match anything. You can also drop a file here."),
+                Ui.Button("Paste", PastePicture, "Small", "Save the picture on the clipboard under this name, for example one you cut out with Win+Shift+S."));
+            var captureRow = Ui.WrapRow(6, Ui.Text("Or a square round the pointer", "Muted", false, 12), pictureSize, Ui.Text("px", "Muted", false, 12), capturePicture,
                 Ui.Button("Open folder", OpenPicturesFolder, "Small", "Show the saved pictures in File Explorer, to rename or delete them."));
+            clickRandomSpot.ToolTip = "Click it clicks a different random spot on the picture each time instead of its middle, keeping away from its edges.";
+            AutomationProperties.SetName(clickRandomSpot, "Click a random spot on the picture");
             var useRow = Ui.WrapRow(6, picturePreview, Ui.Text("up to", "Muted", false, 12), waitPictureSeconds, Ui.Text("s", "Muted", false, 12),
                 ActionButton("Wait for it", () => PictureToken(false), "Wait until this picture shows in the window in front, then carry on. Its middle is kept in $IMAGE_X and $IMAGE_Y. The macro stops if it doesn't show in time. Only Macro Kit runs this; a Stream Deck doesn't."),
-                ActionButton("Click it", () => PictureToken(true), "Wait until this picture shows in the window in front, then click its middle. The macro stops if it doesn't show in time. Only Macro Kit runs this; a Stream Deck doesn't."));
-            var hint = Ui.Para("Capture works best on something that looks the same every time, such as an icon or a button's label. Keep the window's size and zoom the same as when you captured it.", "Muted", 12);
-            pictureCommands = Ui.Stack(6,
-                Ui.Stack(4, Ui.Caption("Save a picture"), captureRow),
+                ActionButton("Click it", () => PictureToken(true), "Wait until this picture shows in the window in front, then click its middle (or a random spot on it). The macro stops if it doesn't show in time. Only Macro Kit runs this; a Stream Deck doesn't."),
+                clickRandomSpot);
+            var hint = Ui.Para("Pictures work best on something that looks the same every time, such as an icon or a button's label. Keep the window's size and zoom the same as when you saved it.", "Muted", 12);
+            var commands = Ui.Stack(6,
+                Ui.Stack(4, Ui.Caption("Save a picture"), nameRow, captureRow),
                 Ui.Stack(4, Ui.Caption("Use it"), useRow),
                 hint);
+            commands.Background = System.Windows.Media.Brushes.Transparent;   // so a file dropped between the rows lands too
+            commands.AllowDrop = true;
+            commands.DragOver += (s, e) =>
+            {
+                e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+                e.Handled = true;
+            };
+            commands.Drop += (s, e) =>
+            {
+                var files = e.Data.GetData(DataFormats.FileDrop) as string[];
+                if (files != null && files.Length > 0) LoadPictureFrom(files[0]);
+                e.Handled = true;
+            };
+            pictureCommands = commands;
             pictureNote = Ui.Note("Picture steps come with Macro Kit Pro; enter your license key in Settings.", "Info");
             return Ui.Stack(0, pictureNote, pictureCommands);
         }
@@ -395,9 +417,9 @@ namespace MacroKit.App
             string name = pictureName.Text.Trim();
             if (name.Length == 0) return null;
             if (!PixelImage.IsValidName(name)) { c.SetStatus(PixelImage.NameRule, true); return ""; }
-            if (c.Storage.LoadImage(name) == null) { c.SetStatus("There is no saved picture called “" + name + "” yet. Press Capture first.", true); return ""; }
+            if (c.Storage.LoadImage(name) == null) { c.SetStatus("There is no saved picture called “" + name + "” yet. Save one first: Select area…, From file…, Paste or Capture….", true); return ""; }
             int ms = waitPictureSeconds.Value * 1000;
-            return click ? MacroScript.ClickImage(name, ms) : MacroScript.WaitImage(name, ms);
+            return click ? MacroScript.ClickImage(name, ms, clickRandomSpot.IsChecked == true) : MacroScript.WaitImage(name, ms);
         }
 
         void ShowPicturePreview()
@@ -445,10 +467,38 @@ namespace MacroKit.App
                 c.SetStatus("Macro Kit couldn't read the screen there. Try again.", true);
                 return false;
             }
+            return SavePicture(shot, WindowName(window), null);
+        }
+
+        static string WindowName(WindowInfo window)
+        {
+            string title = window == null ? "" : (window.Title ?? "").Trim();
+            return title.Length > 0 ? "“" + title + "”" : "that window";
+        }
+
+        /// <summary>
+        /// 1.14.0: saves a picture under the name in the box (or <paramref name="suggested"/>, then Picture 1, 2… when it's empty)
+        /// for Capture, Select area, From file and Paste. <paramref name="from"/> says where it came from in the status line.
+        /// </summary>
+        bool SavePicture(PixelImage image, string from, string suggested)
+        {
+            if (image == null) { c.SetStatus("There was no picture to save.", true); return false; }
+            if (image.Width > PixelImage.MaxSide || image.Height > PixelImage.MaxSide)
+            {
+                c.SetStatus("That picture is " + image.Width + " × " + image.Height + " pixels. A picture can be " + PixelImage.MaxSide + " × " + PixelImage.MaxSide
+                    + " at most: save just the button or icon, not the space around it.", true);
+                return false;
+            }
+            if (image.Width < PixelImage.MinSide || image.Height < PixelImage.MinSide)
+            {
+                c.SetStatus("That picture is " + image.Width + " × " + image.Height + " pixels. It needs to be at least " + PixelImage.MinSide + " × " + PixelImage.MinSide + ".", true);
+                return false;
+            }
             string name = pictureName.Text.Trim();
-            if (name.Length == 0) name = NextPictureName();
+            if (name.Length > 0 && !PixelImage.IsValidName(name)) { c.SetStatus(PixelImage.NameRule, true); return false; }
+            if (name.Length == 0) name = suggested != null && PixelImage.IsValidName(suggested) && c.Storage.LoadImage(suggested) == null ? suggested : NextPictureName();
             bool replaced = c.Storage.LoadImage(name) != null;
-            try { c.Storage.SaveImage(name, shot); }
+            try { c.Storage.SaveImage(name, image); }
             catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException)
             {
                 c.SetStatus("Couldn't save the picture: " + e.Message, true);
@@ -456,10 +506,112 @@ namespace MacroKit.App
             }
             pictureName.Text = name;
             ShowPicturePreview();
-            string title = (window.Title ?? "").Trim();
-            c.SetStatus((replaced ? "Replaced" : "Saved") + " the picture “" + name + "” from " + (title.Length > 0 ? "“" + title + "”" : "that window")
+            c.SetStatus((replaced ? "Replaced" : "Saved") + " the picture “" + name + "” (" + image.Width + " × " + image.Height + " px) from " + from
                 + ". Press Wait for it or Click it to use it.", false);
             return true;
+        }
+
+        // 1.14.0: Select area…. Macro Kit gets out of the way, the screens are copied, and a box dragged over that copy is saved.
+        void SelectPictureArea()
+        {
+            if (countdown != null || selectingArea) return;
+            string name = pictureName.Text.Trim();
+            if (name.Length > 0 && !PixelImage.IsValidName(name)) { c.SetStatus(PixelImage.NameRule, true); return; }
+            selectingArea = true;
+            WindowState before = owner.WindowState;
+            owner.WindowState = WindowState.Minimized;
+            // Long enough for the minimize animation to finish, so Macro Kit isn't in the copy.
+            var wait = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) };
+            wait.Tick += (s, e) =>
+            {
+                wait.Stop();
+                try { PickPictureArea(name); }
+                catch (Exception ex)
+                {
+                    Log.Warn("Select area failed", ex);
+                    c.SetStatus("Couldn't select an area: " + ex.Message, true);
+                }
+                finally
+                {
+                    owner.WindowState = before == WindowState.Minimized ? WindowState.Normal : before;
+                    owner.Activate();
+                    selectingArea = false;
+                }
+            };
+            wait.Start();
+        }
+
+        void PickPictureArea(string name)
+        {
+            string what = name.Length > 0 ? "“" + name + "”" : "a picture";
+            bool readAny = false;
+            Int32Rect r;
+            PixelImage picked = AreaPicker.Pick(m => { PixelImage p = c.Screen.Capture(m.X, m.Y, m.Width, m.Height); readAny |= p != null; return p; },
+                "Drag a box around the button or icon to save it as " + what + ". Any width and height, up to " + PixelImage.MaxSide + " pixels. Esc cancels.",
+                c.Input.CursorPosition, out r);
+            if (!readAny) { c.SetStatus("Macro Kit couldn't read the screen. Try again.", true); return; }
+            if (picked == null) { c.SetStatus("Select area was cancelled; nothing was saved.", false); return; }
+            bool switchable;
+            WindowInfo window = c.WindowProbe.WindowAt(r.X + r.Width / 2, r.Y + r.Height / 2, out switchable);
+            SavePicture(picked, window == null || c.Windows.IsOwnWindow(window.Handle) ? "the screen" : WindowName(window), null);
+        }
+
+        // 1.14.0: From file…
+        void ChoosePictureFile()
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Choose a picture",
+                Filter = "Pictures (*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff)|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff|All files (*.*)|*.*"
+            };
+            if (dialog.ShowDialog(owner) == true) LoadPictureFrom(dialog.FileName);
+        }
+
+        /// <summary>1.14.0: saves a picture file (From file…, a dropped file, a copied file) under the name in the box. See-through edges are trimmed.</summary>
+        internal bool LoadPictureFrom(string path)
+        {
+            PixelImage image;
+            try { image = PixelImage.FromPng(System.IO.File.ReadAllBytes(path)); }
+            catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException || e is System.IO.InvalidDataException)
+            {
+                c.SetStatus("Couldn't read “" + System.IO.Path.GetFileName(path) + "”: " + e.Message, true);
+                return false;
+            }
+            return SavePicture(image.TrimClear(), "“" + System.IO.Path.GetFileName(path) + "”", SuggestedName(System.IO.Path.GetFileNameWithoutExtension(path)));
+        }
+
+        // A file's name as a picture name: other characters become spaces. Null when nothing usable is left.
+        static string SuggestedName(string fileName)
+        {
+            var chars = (fileName ?? "").Select(ch => char.IsLetterOrDigit(ch) && ch < 128 || ch == '-' || ch == '_' ? ch : ' ').ToArray();
+            string name = System.Text.RegularExpressions.Regex.Replace(new string(chars), " +", " ").Trim();
+            if (name.Length > 40) name = name.Substring(0, 40).Trim();
+            return PixelImage.IsValidName(name) ? name : null;
+        }
+
+        // 1.14.0: Paste. A copied picture (PNG first, since it keeps transparency, then a bitmap) or a copied picture file.
+        void PastePicture()
+        {
+            try
+            {
+                IDataObject data = Clipboard.GetDataObject();
+                if (data != null && data.GetDataPresent("PNG"))
+                {
+                    var stream = data.GetData("PNG") as System.IO.Stream;
+                    if (stream != null)
+                    {
+                        using (var copy = new System.IO.MemoryStream()) { stream.CopyTo(copy); SavePicture(PixelImage.FromPng(copy.ToArray()).TrimClear(), "the clipboard", null); }
+                        return;
+                    }
+                }
+                if (Clipboard.ContainsImage()) { SavePicture(PixelImage.FromBitmap(Clipboard.GetImage()).TrimClear(), "the clipboard", null); return; }
+                if (Clipboard.ContainsFileDropList() && Clipboard.GetFileDropList().Count > 0) { LoadPictureFrom(Clipboard.GetFileDropList()[0]); return; }
+                c.SetStatus("There is no picture on the clipboard. Cut one out with Win+Shift+S, or copy a picture file, then press Paste.", true);
+            }
+            catch (Exception e) when (e is System.Runtime.InteropServices.ExternalException || e is System.IO.InvalidDataException || e is System.IO.IOException)
+            {
+                c.SetStatus("Couldn't read the picture on the clipboard: " + e.Message, true);
+            }
         }
 
         string NextPictureName()

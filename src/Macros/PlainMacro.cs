@@ -158,13 +158,16 @@ namespace MacroKit.Macros
             {
                 kind = clickPicture ? PlainKind.Mouse : PlainKind.Wait;
                 int ms = MacroParser.DefaultWaitImageMs;
+                // 1.14.0: "click picture Save button at random 5s" clicks a random spot on it ("randomly" and "anywhere" too).
+                bool anywhere = clickPicture && StripRandom(ref pictureRest);
                 Match d = TrailingDuration.Match(pictureRest);
                 if (d.Success && TryDuration(d.Groups["d"].Value, out ms)) pictureRest = d.Groups["rest"].Value.Trim();
+                if (clickPicture && !anywhere) anywhere = StripRandom(ref pictureRest);
                 string picture = Unquote(pictureRest).Trim();
                 if (picture.Length == 0) { error = "Say which saved picture, like: " + (clickPicture ? "click" : "wait for") + " picture Save button."; return null; }
                 if (!PixelImage.IsValidName(picture)) { error = PixelImage.NameRule; return null; }
                 if (ms < 100) { error = "Wait at least 100 ms for a picture."; return null; }
-                return clickPicture ? MacroScript.ClickImage(picture, ms) : MacroScript.WaitImage(picture, ms);
+                return clickPicture ? MacroScript.ClickImage(picture, ms, anywhere) : MacroScript.WaitImage(picture, ms);
             }
 
             // Keys first: "ctrl+c", "enter", "space 10 times every 100ms".
@@ -572,6 +575,17 @@ namespace MacroKit.Macros
         }
 
         /// <summary>True when s starts with one of the words (whole words, any case); rest is what follows.</summary>
+        static readonly Regex TrailingRandom = new Regex(@"^(?<rest>.+?)\s+(?:at random|randomly|anywhere(?: on it)?)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        // 1.14.0: takes "at random" (or "randomly", "anywhere") off the end of a picture line.
+        static bool StripRandom(ref string rest)
+        {
+            Match m = TrailingRandom.Match(rest);
+            if (!m.Success) return false;
+            rest = m.Groups["rest"].Value.Trim();
+            return true;
+        }
+
         static bool Word(string s, out string rest, params string[] words)
         {
             foreach (string w in words)
@@ -705,8 +719,9 @@ namespace MacroKit.Macros
                 case StepKind.WaitImage:
                 case StepKind.ClickImage:
                     // A name ending in something that reads as a time ("Step 5s") would lose it on the way back; leave those as code.
-                    if (TrailingDuration.IsMatch("x " + s.Value)) return null;
-                    return (s.Kind == StepKind.ClickImage ? "click picture " : "wait for picture ") + s.Value + (s.Ms == MacroParser.DefaultWaitImageMs ? "" : " " + Ms(s.Ms));
+                    if (TrailingDuration.IsMatch("x " + s.Value) || TrailingRandom.IsMatch("x " + s.Value)) return null;
+                    return (s.Kind == StepKind.ClickImage ? "click picture " : "wait for picture ") + s.Value + (s.RandomSpot ? " at random" : "")
+                        + (s.Ms == MacroParser.DefaultWaitImageMs ? "" : " " + Ms(s.Ms));
                 case StepKind.AskInput:
                     {
                         if (string.IsNullOrEmpty(s.Value)) return "ask for $" + s.Var;
@@ -865,7 +880,28 @@ namespace MacroKit.Macros
             var starts = Suggestions.Where(s => s[0].StartsWith(typed, StringComparison.OrdinalIgnoreCase) && !s[0].Equals(typed, StringComparison.OrdinalIgnoreCase));
             var contains = Suggestions.Where(s => typed.Length >= 3 && !s[0].StartsWith(typed, StringComparison.OrdinalIgnoreCase)
                 && (s[0].IndexOf(typed, StringComparison.OrdinalIgnoreCase) >= 0 || s[1].IndexOf(typed, StringComparison.OrdinalIgnoreCase) >= 0));
-            return exact.Concat(starts).Concat(contains).Take(max).ToList();
+            var live = WantsLivePointer(typed) ? new[] { new[] { LivePointer, "Where the pointer is now: move it, press Enter" } } : new string[0][];
+            return live.Concat(exact).Concat(starts).Concat(contains).Take(max).ToList();
+        }
+
+        /// <summary>
+        /// 1.14.0: the suggestion that follows the mouse pointer. The editor shows it as "move mouse to x, y" with the pointer's
+        /// position read live, and Enter or Tab writes the position at that moment, so there is no need to open Pick.
+        /// </summary>
+        public const string LivePointer = "move mouse to (where the pointer is)";
+
+        /// <summary>True while what is typed could still become "move mouse to" (from "mo"), before any numbers are typed.</summary>
+        public static bool WantsLivePointer(string line)
+        {
+            string typed = Regex.Replace((line ?? "").Trim(), @"\s+", " ").ToLowerInvariant();
+            const string step = "move mouse to";
+            return typed.Length >= 2 && (step.StartsWith(typed, StringComparison.Ordinal) || typed == step);
+        }
+
+        /// <summary>The step for a screen point: "move mouse to 640, 400".</summary>
+        public static string PointerStep(int x, int y)
+        {
+            return "move mouse to " + x.ToString(CultureInfo.InvariantCulture) + ", " + y.ToString(CultureInfo.InvariantCulture);
         }
 
         /// <summary>

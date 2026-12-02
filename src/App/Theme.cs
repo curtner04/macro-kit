@@ -120,8 +120,12 @@ namespace MacroKit.App
             catch (Exception) { }
         }
 
-        /// <summary>Gives a window the shared font, colours and title bar.</summary>
-        public static void Style(Window window)
+        /// <summary>
+        /// Gives a window the shared font, colours, title bar and Macro Kit's size (<see cref="UiZoom"/>).
+        /// <paramref name="resizesWithZoom"/>: its fixed width and height grow with the size too (dialogs); the main window and the
+        /// windows that size themselves to their content pass false.
+        /// </summary>
+        public static void Style(Window window, bool resizesWithZoom = true)
         {
             window.SetResourceReference(Window.BackgroundProperty, "Bg");
             window.SetResourceReference(Window.ForegroundProperty, "Text");
@@ -131,6 +135,7 @@ namespace MacroKit.App
             window.SnapsToDevicePixels = true;
             System.Windows.Media.TextOptions.SetTextFormattingMode(window, System.Windows.Media.TextFormattingMode.Ideal);
             window.SourceInitialized += (s, e) => ApplyTitleBar(window);
+            UiZoom.Attach(window, resizesWithZoom);
         }
     }
 }

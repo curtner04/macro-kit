@@ -103,6 +103,9 @@ namespace MacroKit.App
         readonly NumberBox waitPictureSeconds = new NumberBox(10, 1, 3600, 56);
         readonly Image picturePreview = new Image { Width = 40, Height = 40, Stretch = System.Windows.Media.Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center };
         Button capturePicture;
+        // 1.14.0: click a random spot on the picture instead of its middle ({{CLICKIMAGE:name:random}})
+        readonly CheckBox clickRandomSpot = new CheckBox { Content = "Random spot", VerticalAlignment = VerticalAlignment.Center };
+        bool selectingArea;
         FrameworkElement pictureCommands;
         Border pictureNote;
         readonly NumberBox volumePercent = new NumberBox(50, 0, 100, 50);
@@ -784,6 +787,15 @@ namespace MacroKit.App
         /// <summary>Self test: opens every group for a screenshot without saving it; SearchCommands("") puts the saved layout back.</summary>
         public void OpenAllCommandGroups() { palette.Visibility = Visibility.Visible; foreach (CommandGroup g in groups) SetOpen(g, true, false); RefreshProCommands(); }
         /// <summary>Self test: fills the colour row and returns what its Add would insert (null when the colour isn't valid).</summary>
+        /// <summary>Self test (1.14.0): saves a picture file under a name, as From file… does, and says whether it was saved.</summary>
+        public bool PictureFromFile(string name, string path) { pictureName.Text = name; return LoadPictureFrom(path); }
+
+        /// <summary>Self test (1.14.0): what Wait for it / Click it add for the picture named in the box, with Random spot on or off.</summary>
+        public string PictureCommand(bool click, bool randomSpot, int seconds) { clickRandomSpot.IsChecked = randomSpot; waitPictureSeconds.Value = seconds; return PictureToken(click); }
+
+        /// <summary>Self test: empties the picture name box again.</summary>
+        public void ClearPictureName() { pictureName.Text = ""; ShowPicturePreview(); }
+
         public string ColourCommand(int x, int y, string colour, int seconds) { pixelX.Value = x; pixelY.Value = y; pixelColor.Text = colour; waitPixelSeconds.Value = seconds; return PixelToken(); }
         /// <summary>Self test: the swatch shows the colour typed in.</summary>
         public string SwatchColour { get { var b = pixelSwatch.Background as System.Windows.Media.SolidColorBrush; return b == null ? "" : b.Color.ToString(); } }

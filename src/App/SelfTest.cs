@@ -242,6 +242,24 @@ namespace MacroKit.App
                     main.Height = 720;
                     Settle(main);
                 });
+                // The app screenshot in the Macro Kit Pro promo picture (C:\dev\Macro Kit License Tools\marketing): Pro on, so
+                // no Upgrade button, and a made-up macro that uses a loop, a condition and a picture step. Twice the size, dark only.
+                if (suffix == "dark") Step("render the promo screenshot", () =>
+                {
+                    LicenseInfo license = Edition.License;
+                    Edition.Set(new LicenseInfo { Serial = 1, Issued = new DateTime(2026, 11, 17), Name = "Sample" });
+                    main.Macros.SelectMacro(0);
+                    string before = main.Macros.ScriptText;
+                    try
+                    {
+                        main.Macros.SetScript("{{LOOP:50}}{{IF:$clip~http}}{{CTRL}{V}}{{ENTER}}{{ELSE}}{{CLICKIMAGE:Next button}}{{ENDIF}}{{DOWN}}{{PAUSE:80}}{{ENDLOOP}}");
+                        main.Macros.ToggleAllCommands(false);
+                        main.Macros.ToggleOptions(false);
+                        Settle(main);
+                        Capture(main, Path.Combine(folder, "9-promo-macros-dark.png"), null, 2);
+                    }
+                    finally { main.Macros.SetScript(before); Edition.Set(license); Settle(main); }
+                });
                 Step("render the how-to pictures (" + suffix + ")", () => RenderHowToPictures(main, Path.Combine(folder, "how-to"), suffix));
                 Step("render macros at the minimum size (" + suffix + ")", () =>
                 {
@@ -1538,6 +1556,48 @@ namespace MacroKit.App
                 if (!copied.Contains("{{WAITPIXEL}} only runs in Macro Kit")) throw new Exception("copy said: " + copied);
                 if (MacrosTab.CopiedMessage("{{CTRL}{C}}").Contains("only")) throw new Exception("a plain copy warned");
             });
+            Step("From file saves a picture with its see-through margin trimmed, and Random spot makes Click it add :random", () =>
+            {
+                LicenseInfo licenseWas = Edition.License;
+                string file = Path.Combine(Path.GetTempPath(), "mk-selftest-" + Guid.NewGuid().ToString("N") + ".png");
+                try
+                {
+                    Edition.Set(new LicenseInfo { Serial = 1, Issued = new DateTime(2026, 11, 17), Name = "Test" });
+                    // 30 by 12 with a see-through margin of 3: saved as 24 by 6.
+                    var pixels = new int[30 * 12];
+                    for (int y = 0; y < 12; y++)
+                        for (int x = 0; x < 30; x++)
+                            pixels[y * 30 + x] = x < 3 || x >= 27 || y < 3 || y >= 9 ? PixelImage.Clear : (x * 7 + y * 13) % 2 == 0 ? 0x2050E0 : 0xF0D020;
+                    File.WriteAllBytes(file, new PixelImage(30, 12, pixels).ToPng());
+                    if (!main.Macros.PictureFromFile("Wide button", file)) throw new Exception("not saved: " + c.LastStatus);
+                    PixelImage saved = c.Storage.LoadImage("Wide button");
+                    if (saved == null || saved.Width != 24 || saved.Height != 6) throw new Exception("saved " + (saved == null ? "nothing" : saved.Width + " x " + saved.Height));
+                    if (!c.LastStatus.Contains("24 × 6 px")) throw new Exception("the status said " + c.LastStatus);
+                    string click = main.Macros.PictureCommand(true, true, 5);
+                    if (click != "{{CLICKIMAGE:Wide button:5000:random}}") throw new Exception("Click it with Random spot gave " + click);
+                    string plain = main.Macros.PictureCommand(true, false, 10);
+                    if (plain != "{{CLICKIMAGE:Wide button}}") throw new Exception("Click it gave " + plain);
+                    if (main.Macros.PictureCommand(false, true, 10) != "{{WAITIMAGE:Wide button}}") throw new Exception("Wait for it took Random spot");
+
+                    File.WriteAllText(file, "not a picture");
+                    if (main.Macros.PictureFromFile("Broken", file) || !c.LastStatusIsError) throw new Exception("a file that isn't a picture was saved");
+                    if (c.Storage.LoadImage("Broken") != null) throw new Exception("Broken was saved");
+                }
+                finally
+                {
+                    Edition.Set(licenseWas);
+                    try { File.Delete(file); } catch (IOException) { }
+                    try { c.Storage.DeleteImage("Wide button"); } catch (Exception) { }
+                    main.Macros.PictureCommand(false, false, 10);
+                    main.Macros.ClearPictureName();
+                }
+            });
+            Step("Select area puts a still copy on every monitor, each exactly on its screen at that screen's scaling", () =>
+            {
+                // The hidden desktop can't be read, so each screen gets a blank copy of its real size.
+                List<string> problems = AreaPicker.CheckCover(m => new PixelImage(m.Width, m.Height, new int[m.Width * m.Height]));
+                if (problems.Count > 0) throw new Exception(string.Join("; ", problems));
+            });
             Step("parse preview counts steps and problems", () =>
             {
                 main.Macros.SetScript("{{CTRL}{C}}{{PAUSE:50}}");
@@ -2026,7 +2086,7 @@ namespace MacroKit.App
             finally { foreach (Highlight h in shown) h.Remove(); }
         }
 
-        static void Capture(Window w, string file, Rect? part = null)
+        static void Capture(Window w, string file, Rect? part = null, double scale = 1)
         {
             var content = (FrameworkElement)VisualTreeHelper.GetChild(w, 0);
             Rect area = part ?? new Rect(0, 0, content.ActualWidth, content.ActualHeight);
@@ -2044,8 +2104,9 @@ namespace MacroKit.App
                     ViewboxUnits = BrushMappingMode.Absolute, Viewbox = area, ViewportUnits = BrushMappingMode.Absolute, Viewport = rect
                 }, null, rect);
             }
-            var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            var bitmap = new RenderTargetBitmap((int)Math.Round(width * scale), (int)Math.Round(height * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
             bitmap.Render(visual);
+            width = bitmap.PixelWidth; height = bitmap.PixelHeight;
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using (var stream = File.Create(file)) encoder.Save(stream);

@@ -360,5 +360,18 @@ namespace MacroKit.Tests
             Assert.Equal("click", PlainMacro.SuggestionsFor("click")[0][0]);
             Assert.Equal("", list("   "));
         }
+
+        [Test]
+        public static void MoveMouseSuggestsWhereThePointerIsFirst()
+        {
+            foreach (string typed in new[] { "mo", "move", "move mouse", "Move  Mouse to", "move mouse to " })
+                Assert.Equal(PlainMacro.LivePointer, PlainMacro.SuggestionsFor(typed)[0][0]);
+            Assert.True(PlainMacro.SuggestionsFor("move mouse").Any(s => s[0] == "move mouse to 640, 400"), "the example stays in the list");
+            foreach (string typed in new[] { "m", "move mouse to 6", "move mouse by", "mute", "click" })
+                Assert.False(PlainMacro.SuggestionsFor(typed).Any(s => s[0] == PlainMacro.LivePointer), "no live pointer for: " + typed);
+            Assert.Equal("move mouse to 1966, -1370", PlainMacro.PointerStep(1966, -1370));
+            Assert.True(PlainMacro.ToScript(PlainMacro.PointerStep(1966, -1370)).Ok, "the written step parses");
+            Assert.False(PlainMacro.EnterStartsNewLine("move mouse to", PlainMacro.LivePointer), "Enter takes the live position");
+        }
     }
 }

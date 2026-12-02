@@ -62,7 +62,7 @@ namespace MacroKit.App
             Title = "Macro Kit";
             MinWidth = MinimumWidth;
             MinHeight = MinimumHeight;
-            Theme.Style(this);
+            Theme.Style(this, false);   // Macro Kit's size changes what fits in the window, not the window you sized
             Icon = LoadIcon();
             RestorePlacement();
 
@@ -202,6 +202,23 @@ namespace MacroKit.App
             StateChanged += (s, e) => RememberMaximized();
             Closing += OnClosing;
             KeyDown += OnShortcutKey;
+            PreviewMouseWheel += OnZoomWheel;
+        }
+
+        // 1.15.0: Ctrl + mouse wheel changes Macro Kit's size, as in a browser.
+        void OnZoomWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (Keyboard.Modifiers != ModifierKeys.Control || e.Delta == 0) return;
+            Zoom(e.Delta > 0 ? 1 : -1);
+            e.Handled = true;
+        }
+
+        /// <summary>One size bigger (1), smaller (-1) or back to 100% (0), saved, with the new size in the status line.</summary>
+        public void Zoom(int direction)
+        {
+            double now = direction == 0 ? 1.0 : UiScales.Step(c.Settings.UiScale, direction);
+            UiZoom.Choose(c, now);
+            ShowStatus("Size " + UiScales.Label(now) + (Math.Abs(now - 1.0) < 0.001 ? "." : ". Ctrl+0 goes back to 100%."), false);
         }
 
         // KeyDown bubbles up from the focused control, so a box that uses the key itself (a hotkey box, the step editor's
@@ -214,11 +231,16 @@ namespace MacroKit.App
 
         /// <summary>
         /// The window's keyboard shortcuts: Ctrl+1 to 5 and Ctrl+Tab (Shift goes back) switch tabs, Ctrl+F goes to the tab's search box,
-        /// Ctrl+N makes a new phrase or macro, F5 plays the recording or runs the macro. True when the key was one of them.
+        /// Ctrl+N makes a new phrase or macro, F5 plays the recording or runs the macro, Ctrl + and Ctrl − make Macro Kit bigger
+        /// or smaller and Ctrl+0 puts it back to 100%. True when the key was one of them.
         /// </summary>
         public bool Shortcut(Key key, ModifierKeys modifiers)
         {
             int current = CurrentPage;
+            // Ctrl+Shift+= is Ctrl++ on keyboards where + needs Shift.
+            if ((modifiers == ModifierKeys.Control || modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) && (key == Key.OemPlus || key == Key.Add)) { Zoom(1); return true; }
+            if (modifiers == ModifierKeys.Control && (key == Key.OemMinus || key == Key.Subtract)) { Zoom(-1); return true; }
+            if (modifiers == ModifierKeys.Control && (key == Key.D0 || key == Key.NumPad0)) { Zoom(0); return true; }
             if (modifiers == ModifierKeys.Control && (key >= Key.D1 && key <= Key.D5 || key >= Key.NumPad1 && key <= Key.NumPad5))
             {
                 int position = key >= Key.NumPad1 ? key - Key.NumPad1 : key - Key.D1;
