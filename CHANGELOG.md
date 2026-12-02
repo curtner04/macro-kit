@@ -1,5 +1,12 @@
 # Macro Kit changelog
 
+## 1.15.0 - 2026-12-02
+
+Make Macro Kit bigger on a 4K screen.
+
+- **Size** (Settings › Behavior): Macro Kit's text and buttons can be 80% to 200% of their normal size, without changing the rest of Windows. On a 4K screen at 100% scaling everything was tiny and there was no way to make Macro Kit alone bigger. Dialogs, menus, tooltips, drop-down lists, the Deck and the status popup grow with it, and the size is remembered.
+- **Ctrl +** and **Ctrl −** (or Ctrl + mouse wheel) make the window bigger or smaller from any tab, and **Ctrl+0** puts it back to 100%. The status line says the new size.
+
 ## 1.14.1 - 2026-11-28
 
 Recording works again after Macro Kit has been running a long time.

@@ -19,6 +19,7 @@ namespace MacroKit.App
         readonly Dictionary<string, TextBlock> hotkeyErrors = new Dictionary<string, TextBlock>();
         readonly CheckBox startWithWindows;
         readonly ComboBox theme = new ComboBox { Width = 180 };
+        readonly ComboBox size = new ComboBox { Width = 180 };
         readonly TextBox excluded;
         readonly Func<RunPill> pill;
         readonly TextBlock pillPlace = Ui.Text("", "Muted", false, 12, true);
@@ -71,10 +72,23 @@ namespace MacroKit.App
                 c.MarkDirty(SaveParts.Settings);
                 this.themeChanged();
             };
+            // 1.15.0: Macro Kit's own size, for a screen (such as 4K at 100%) where Windows' scaling leaves it small.
+            foreach (double step in UiScales.Steps) size.Items.Add(UiScales.Label(step) + (step == 1.0 ? " (normal)" : ""));
+            ShowSize();
+            size.ToolTip = "How big Macro Kit's text and buttons are, on top of Windows' display scaling. Ctrl + and Ctrl − (or Ctrl + mouse wheel) change it too, and Ctrl+0 goes back to 100%.";
+            System.Windows.Automation.AutomationProperties.SetName(size, "Size");
+            size.SelectionChanged += (s, e) =>
+            {
+                if (loading || size.SelectedIndex < 0) return;
+                UiZoom.Choose(c, UiScales.Steps[size.SelectedIndex]);
+            };
+            c.Edited += parts => { if ((parts & SaveParts.Settings) != 0) ShowSize(); };
+            var sizeHint = Ui.Para("Size makes Macro Kit bigger or smaller without changing the rest of Windows. Ctrl + and Ctrl − change it too; Ctrl+0 goes back to 100%.", "Muted", 12);
             var behavior = Ui.Card(Ui.Stack(9,
                 Ui.Heading("Behavior"),
                 esc, showAfter, closeToTray, startWithWindows,
-                LabelRows(new KeyValuePair<string, UIElement>("Deck columns", deckColumns), new KeyValuePair<string, UIElement>("Theme", theme))));
+                LabelRows(new KeyValuePair<string, UIElement>("Deck columns", deckColumns), new KeyValuePair<string, UIElement>("Theme", theme), new KeyValuePair<string, UIElement>("Size", size)),
+                sizeHint));
 
             // ---- status popup
             var pillShow = Ui.Button("Show popup", ShowPill, "Small", "Show the status popup now, so you can drag it where you want it. Press Done on it when it is in place.");
@@ -187,6 +201,17 @@ namespace MacroKit.App
             ShowPillPlace();
             RefreshStartup();
             ShowHotkeyErrors();
+        }
+
+        // Shows the saved size in the Size box; a size that is not one of the steps (edited by hand) shows the nearest.
+        void ShowSize()
+        {
+            int best = UiScales.NearestStep(c.Settings.UiScale);
+            if (size.SelectedIndex == best) return;
+            bool was = loading;
+            loading = true;
+            size.SelectedIndex = best;
+            loading = was;
         }
 
         // Labels in one column and their controls in another, so the controls line up.

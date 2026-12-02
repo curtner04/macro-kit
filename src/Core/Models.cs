@@ -322,6 +322,7 @@ namespace MacroKit.Core
         public bool TrayCloseNoticeShown { get; set; }    // the first close to the tray said where Macro Kit went (shown once)
         public bool WindowMaximized { get; set; }         // the main window was maximized when last used (the size above is the normal one)
         public bool HotkeysChosen { get; set; }           // false only on a brand-new setup, until the Recorder's "Pick your hotkeys" card is answered
+        public double UiScale { get; set; }               // 1.15.0: Macro Kit's own size on top of Windows' scaling (1 = 100%, 0.8 to 2)
 
         public AppSettings()
         {
@@ -365,6 +366,7 @@ namespace MacroKit.Core
             ShowAllCommands = false;
             ShowMacroOptions = false;
             RecordKeyDelays = "Standard";
+            UiScale = 1.0;
         }
     }
 

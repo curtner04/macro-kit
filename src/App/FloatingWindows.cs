@@ -29,7 +29,7 @@ namespace MacroKit.App
             Topmost = true;
             Focusable = false;
             SizeToContent = SizeToContent.WidthAndHeight;
-            Theme.Style(this);
+            Theme.Style(this, false);   // sized by its content, which grows with Macro Kit's size
             SourceInitialized += (s, e) =>
             {
                 // From the handle: the status popup creates its handle before it shows (to size and place it first), and then
