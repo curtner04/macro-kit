@@ -1951,6 +1951,10 @@ namespace MacroKit.App
         static void RenderFloating(Window w, string file)
         {
             if (!w.IsVisible) w.Show();
+            // The status popup sizes itself only while it is showing (as the app shows it, through Reveal), so a popup rendered
+            // while hidden kept its last size, and the first render of a pass could come out at the size of the state before it.
+            var pill = w as RunPill;
+            if (pill != null) pill.PlaceChanged();
             Settle(w);
             Capture(w, file);
         }
