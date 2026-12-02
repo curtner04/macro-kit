@@ -83,7 +83,7 @@ namespace MacroKit.App
                 UiZoom.Choose(c, UiScales.Steps[size.SelectedIndex]);
             };
             c.Edited += parts => { if ((parts & SaveParts.Settings) != 0) ShowSize(); };
-            var sizeHint = Ui.Para("Size makes Macro Kit bigger or smaller without changing the rest of Windows. Ctrl + and Ctrl − change it too; Ctrl+0 goes back to 100%.", "Muted", 12);
+            var sizeHint = Ui.Para("Size makes Macro Kit bigger or smaller, not the rest of Windows. Ctrl + and Ctrl − change it; Ctrl+0 resets it.", "Muted", 12);
             var behavior = Ui.Card(Ui.Stack(9,
                 Ui.Heading("Behavior"),
                 esc, showAfter, closeToTray, startWithWindows,
