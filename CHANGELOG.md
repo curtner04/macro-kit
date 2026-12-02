@@ -1,5 +1,12 @@
 # Macro Kit changelog
 
+## 1.15.1 - 2026-12-02
+
+A status popup that is easier to read while a macro runs.
+
+- **The status popup keeps everything in one place**: *Running* and the step (*Step 8 of 9*) sit on the top line, the macro's name below them in large type, then the step it is on, then the pass and *Esc stops* in smaller text. The popup stays the same size for the whole run, so the name and Stop button no longer shift as each step's text gets longer or shorter.
+- **Stop** shows its hotkey on a line under it, so the button is narrower and the keys are easier to read.
+
 ## 1.15.0 - 2026-12-02
 
 Make Macro Kit bigger on a 4K screen.

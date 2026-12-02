@@ -713,6 +713,30 @@ namespace MacroKit.App
                 pill.EndMoving();
                 if (pill.IsVisible) throw new Exception("Done did not hide the popup");
             });
+            Step("the status popup keeps its size and places while a macro's steps change", () =>
+            {
+                // 1.15.1: the name, status and step stay where they are, so the popup must not resize as the step text changes.
+                RunPill pill = shell.Pill;
+                pill.ShowForMoving(main);
+                var steps = new[]
+                {
+                    new ActivityInfo { Kind = ActivityKind.Macro, Name = "Dec 2 cookies by tab", Pass = 1, TotalPasses = 1, StepIndex = 1, StepCount = 9, Message = "Press Ctrl+Tab" },
+                    new ActivityInfo { Kind = ActivityKind.Macro, Name = "Dec 2 cookies by tab", Pass = 1, TotalPasses = 1, StepIndex = 8, StepCount = 9, Message = "Clear Tab Data: Wait 100 ms, then type a much longer line of text than fits" },
+                    new ActivityInfo { Kind = ActivityKind.Macro, Name = "Dec 2 cookies by tab", Pass = 1, TotalPasses = 1, StepIndex = 9, StepCount = 9 },
+                    new ActivityInfo { Kind = ActivityKind.Macro, Name = "A macro with a very long name that cannot fit on one line", Pass = 12, TotalPasses = 0, StepIndex = 10, StepCount = 12, Message = "Wait 1 s" }
+                };
+                Rect first = Rect.Empty, r;
+                foreach (ActivityInfo a in steps)
+                {
+                    pill.Render(a, null, false);
+                    Settle(pill);
+                    if (!NativeUi.TryGetRect(pill, out r)) throw new Exception("the popup is not on screen");
+                    if (first.IsEmpty) first = r;
+                    else if (Math.Abs(r.X - first.X) > 1 || Math.Abs(r.Y - first.Y) > 1 || Math.Abs(r.Width - first.Width) > 1 || Math.Abs(r.Height - first.Height) > 1)
+                        throw new Exception("step " + a.StepIndex + " moved the popup from " + first + " to " + r);
+                }
+                pill.EndMoving();
+            });
             Step("the main window returns quietly after a run (minimized stays minimized)", () =>
             {
                 main.Hide();
@@ -1927,6 +1951,10 @@ namespace MacroKit.App
         static void RenderFloating(Window w, string file)
         {
             if (!w.IsVisible) w.Show();
+            // The status popup sizes itself only while it is showing (as the app shows it, through Reveal), so a popup rendered
+            // while hidden kept its last size, and the first render of a pass could come out at the size of the state before it.
+            var pill = w as RunPill;
+            if (pill != null) pill.PlaceChanged();
             Settle(w);
             Capture(w, file);
         }

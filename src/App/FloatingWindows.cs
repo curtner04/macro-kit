@@ -56,11 +56,18 @@ namespace MacroKit.App
     public sealed class RunPill : FloatingWindow
     {
         readonly AppController c;
-        readonly Ellipse dot = new Ellipse { Width = 10, Height = 10, VerticalAlignment = VerticalAlignment.Center };
-        readonly TextBlock title = Ui.Text("", "Text", true, 13);
-        readonly TextBlock detail = Ui.Text("", "Muted", false, 12);
+        // 1.15.1: four lines that keep their places for the whole run, in a text column of one fixed width, so nothing moves or
+        // resizes as the steps go by: what is happening and how far along (top), the macro's name (large), the step it is on,
+        // and the quieter details (pass, Esc). Before, all of it was one long line whose width changed with every step.
+        const double TextWidth = 300;
+        readonly Ellipse dot = new Ellipse { Width = 9, Height = 9, VerticalAlignment = VerticalAlignment.Center };
+        readonly TextBlock status = Ui.Text("", "Text", true, 12);
+        readonly TextBlock progress = Ui.Text("", "Text", true, 12);
+        readonly TextBlock title = Ui.Text("", "Text", true, 16);
+        readonly TextBlock detail = Ui.Text("", "Text", false, 13);
+        readonly TextBlock meta = Ui.Text("", "Muted", false, 12);
         readonly TextBlock warning = Ui.Text("", "Warn", false, 12, true);
-        readonly StackPanel buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };
+        readonly StackPanel buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) };
         readonly DispatcherTimer tick;
         readonly DispatcherTimer hideTimer;
         Rect anchorPixels = Rect.Empty;
@@ -77,13 +84,22 @@ namespace MacroKit.App
             title.TextTrimming = TextTrimming.CharacterEllipsis;
             detail.TextTrimming = TextTrimming.CharacterEllipsis;
             warning.Visibility = Visibility.Collapsed;
-            var text = Ui.Stack(1, title, detail, warning);
-            text.VerticalAlignment = VerticalAlignment.Center;
-            text.MinWidth = 190;
-            text.MaxWidth = 380;
-            dot.Margin = new Thickness(0, 0, 11, 0);
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(14, 10, 12, 10) };
-            row.Children.Add(dot);
+            dot.Margin = new Thickness(0, 0, 8, 0);
+            progress.Margin = new Thickness(12, 0, 0, 0);
+            progress.HorizontalAlignment = HorizontalAlignment.Right;
+            var top = new DockPanel { LastChildFill = true };
+            DockPanel.SetDock(dot, Dock.Left);
+            DockPanel.SetDock(progress, Dock.Right);
+            top.Children.Add(dot);
+            top.Children.Add(progress);
+            top.Children.Add(status);
+            title.Margin = new Thickness(0, 4, 0, 0);
+            detail.Margin = new Thickness(0, 2, 0, 0);
+            meta.Margin = new Thickness(0, 3, 0, 0);
+            warning.Margin = new Thickness(0, 6, 0, 0);
+            var text = new StackPanel { Width = TextWidth, VerticalAlignment = VerticalAlignment.Center };
+            foreach (UIElement line in new UIElement[] { top, title, detail, meta, warning }) text.Children.Add(line);
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(16, 12, 14, 12) };
             row.Children.Add(text);
             row.Children.Add(buttons);
             var frame = new Border { Child = row, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10) };
@@ -197,9 +213,7 @@ namespace MacroKit.App
         void RenderMoving()
         {
             Render(new ActivityInfo(), null, false);
-            Ui.Ref(dot, Shape.FillProperty, "Accent");
-            title.Text = "Status popup";
-            detail.Text = "Drag it to where it should show during runs";
+            Fill(DotColor("Accent"), "Status popup", "", null, "Drag it to where it should show during runs.", null, true);
             buttons.Children.Add(NoFocus(Ui.Button("Done", EndMoving, "Primary")));
             Reposition();
         }
@@ -387,44 +401,33 @@ namespace MacroKit.App
             warning.Visibility = warn ? Visibility.Visible : Visibility.Collapsed;
             if (!string.IsNullOrEmpty(outcome))
             {
-                Ui.Ref(dot, Shape.FillProperty, dotKey ?? (outcomeIsError ? "Bad" : "Good"));
-                title.Text = heading ?? (outcomeIsError ? "Stopped" : "Done");
-                detail.TextWrapping = TextWrapping.Wrap;
-                detail.TextTrimming = TextTrimming.None;
-                detail.Text = outcome;
+                Fill(DotColor(dotKey ?? (outcomeIsError ? "Bad" : "Good")), heading ?? (outcomeIsError ? "Stopped" : "Done"), "", null, outcome, null, true);
                 detail.ToolTip = outcome;
                 buttons.Children.Add(NoFocus(Ui.Button("Dismiss", () => { hideTimer.Stop(); Hide(); }, "Small")));
                 return;
             }
             detail.ToolTip = null;
-            detail.TextWrapping = TextWrapping.NoWrap;
-            detail.TextTrimming = TextTrimming.CharacterEllipsis;
             switch (a.Kind)
             {
                 case ActivityKind.Recording:
-                    Ui.Ref(dot, Shape.FillProperty, "Rec");
-                    title.Text = "Recording…  " + Clock((DateTime.Now - a.Started).TotalSeconds);
-                    detail.Text = stopKeys.Length > 0 ? "Press " + stopKeys + " or Stop to finish" : "Press Stop to finish";
+                    Fill("Rec", "Recording", Clock((DateTime.Now - a.Started).TotalSeconds), null,
+                        stopKeys.Length > 0 ? "Press " + stopKeys + " or Stop to finish" : "Press Stop to finish", null, false);
                     buttons.Children.Add(StopButton(stopKeys));
                     break;
                 case ActivityKind.Playing:
-                    Ui.Ref(dot, Shape.FillProperty, "Accent");
-                    title.Text = "Playing “" + a.Name + "”";
-                    detail.Text = SpeedText(a.Speed) + "  ·  " + PassText(a) + (a.DurationMs > 0 ? "  ·  " + AppController.FormatDuration(a.ElapsedMs) + " of " + AppController.FormatDuration(a.DurationMs) : "") + EscHint();
+                    Fill("AccentText", "Playing", SpeedText(a.Speed), a.Name ?? "",
+                        a.DurationMs > 0 ? AppController.FormatDuration(a.ElapsedMs) + " of " + AppController.FormatDuration(a.DurationMs) : "",
+                        Capital(PassText(a)) + EscHint(), false);
                     buttons.Children.Add(StopButton(stopKeys));
                     break;
                 case ActivityKind.Macro:
-                    Ui.Ref(dot, Shape.FillProperty, "Accent");
-                    title.Text = "Running “" + a.Name + "”";
-                    detail.Text = PassText(a) + (a.StepCount > 0 && a.StepIndex > 0 ? "  ·  step " + a.StepIndex + " of " + a.StepCount : "") + (string.IsNullOrEmpty(a.Message) ? "" : "  ·  " + a.Message) + EscHint();
+                    Fill("AccentText", "Running", a.StepCount > 0 && a.StepIndex > 0 ? "Step " + a.StepIndex + " of " + a.StepCount : "", a.Name ?? "",
+                        a.Message ?? "", Capital(PassText(a)) + EscHint(), false);
                     buttons.Children.Add(StopButton(stopKeys));
                     break;
                 case ActivityKind.Picking:
-                    Ui.Ref(dot, Shape.FillProperty, "Warn");
-                    title.Text = "Pick a window";
-                    detail.TextWrapping = TextWrapping.Wrap;
-                    detail.TextTrimming = TextTrimming.None;
-                    detail.Text = "Switch to the window you want. For the window that is already in front" + (a.Candidate == null ? "" : " (“" + Shorten(a.Candidate.Title, 28) + "”)") + ", press Use this window.";
+                    Fill("Warn", "Pick a window", "", null, "Switch to the window you want. For the window that is already in front"
+                        + (a.Candidate == null ? "" : " (“" + Shorten(a.Candidate.Title, 28) + "”)") + ", press Use this window.", null, true);
                     buttons.Children.Add(NoFocus(Ui.Button("Use this window", () => c.AcceptPickCandidate(), "Primary")));
                     var cancel = NoFocus(Ui.Button("Cancel", () => c.Stop(), "Ghost"));
                     cancel.Margin = new Thickness(6, 0, 0, 0);
@@ -433,18 +436,52 @@ namespace MacroKit.App
             }
         }
 
+        /// <summary>
+        /// Fills the lines. <paramref name="name"/> null hides the name line, <paramref name="details"/> null hides the details
+        /// line; while something runs both stay (empty if need be), so the popup keeps one size. <paramref name="wrap"/> lets a
+        /// message use as many lines as it needs (outcomes, notices, picking) instead of being cut short.
+        /// </summary>
+        void Fill(string colorKey, string statusText, string progressText, string name, string message, string details, bool wrap)
+        {
+            Ui.Ref(dot, Shape.FillProperty, colorKey == "AccentText" ? "Accent" : colorKey);
+            Ui.Ref(status, TextBlock.ForegroundProperty, colorKey);
+            status.Text = statusText;
+            progress.Text = progressText ?? "";
+            title.Text = name ?? "";
+            title.ToolTip = string.IsNullOrEmpty(name) ? null : name;
+            title.Visibility = name == null ? Visibility.Collapsed : Visibility.Visible;
+            detail.TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap;
+            detail.TextTrimming = wrap ? TextTrimming.None : TextTrimming.CharacterEllipsis;
+            // A space keeps an empty line's height, so the popup does not shrink and grow between steps.
+            detail.Text = string.IsNullOrEmpty(message) ? " " : message;
+            meta.Text = details ?? "";
+            meta.Visibility = details == null ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        /// <summary>The theme colour for text in the colour of <paramref name="dotKey"/> (Accent reads better as AccentText).</summary>
+        static string DotColor(string dotKey) { return dotKey == "Accent" ? "AccentText" : dotKey; }
+
+        static string Capital(string text) { return string.IsNullOrEmpty(text) ? text : char.ToUpperInvariant(text[0]) + text.Substring(1); }
+
         string EscHint() { return c.Settings.EscStops ? "  ·  Esc stops" : ""; }
 
+        /// <summary>Stop, with its hotkey on a second line under it, so the button stays narrow and the keys stay readable.</summary>
         Button StopButton(string keys)
         {
             var icon = Ui.Shape("stop", 10, "Bad");
-            var label = new TextBlock { Text = "Stop", Margin = new Thickness(7, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-            var hint = Ui.Text(keys, "Muted", false, 11);
-            hint.Margin = new Thickness(10, 0, 0, 0);
-            var content = new StackPanel { Orientation = Orientation.Horizontal };
-            content.Children.Add(icon);
-            content.Children.Add(label);
-            if (keys.Length > 0) content.Children.Add(hint);
+            var label = new TextBlock { Text = "Stop", FontWeight = FontWeights.SemiBold, Margin = new Thickness(7, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            var line = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+            line.Children.Add(icon);
+            line.Children.Add(label);
+            var content = new StackPanel();
+            content.Children.Add(line);
+            if (keys.Length > 0)
+            {
+                var hint = Ui.Text(keys, "Muted", false, 11);
+                hint.HorizontalAlignment = HorizontalAlignment.Center;
+                hint.Margin = new Thickness(0, 2, 0, 0);
+                content.Children.Add(hint);
+            }
             var b = NoFocus(Ui.Button(content, () => c.Stop(), "Danger", keys.Length > 0 ? "Stop (" + keys + ")" : "Stop"));
             b.Padding = new Thickness(12, 6, 12, 6);
             return b;
