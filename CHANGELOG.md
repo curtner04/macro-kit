@@ -1,5 +1,12 @@
 # Macro Kit changelog
 
+## 1.15.2 - 2026-12-03
+
+Phrases keep working without restarting Macro Kit.
+
+- **Phrases come back on their own** when Windows quietly switches off Macro Kit's keyboard watcher, which it can do after a busy moment, sleep or locking the PC. Hotkeys kept working, so it looked as if only phrases had stopped, and until now only a restart brought them back. Macro Kit now checks every second whether Windows saw typing that the watcher missed and, if so, turns it back on, usually before you notice.
+- Switching to one of Macro Kit's own windows while it is busy no longer holds up the keyboard watcher, one of the ways it could get switched off.
+
 ## 1.15.1 - 2026-12-02
 
 A status popup that is easier to read while a macro runs.

@@ -26,6 +26,11 @@ namespace MacroKit.Win32
         const uint LateEventMs = 250;
         const int ReinstallEveryMs = 5000;
         const int QueuedWorkTimeoutMs = 3000;
+        // Every second the hook thread asks Windows when the last input happened. Input the hooks were never called for means
+        // Windows removed them (which it does silently), so they are put back. A working hook is called within this grace.
+        const uint WatchdogMs = 1000;
+        const uint MissedInputGraceMs = 500;
+        static readonly UIntPtr WatchdogTimerId = new UIntPtr(1);
 
         readonly object gate = new object();
         readonly ConcurrentQueue<QueuedWork> queue = new ConcurrentQueue<QueuedWork>();
@@ -48,6 +53,8 @@ namespace MacroKit.Win32
         string className;
         IntPtr window, keyboardHook, mouseHook, foregroundHook;
         long lastLateReinstallMs = -ReinstallEveryMs, lastLateLogMs = -60000;   // hook thread only
+        long lastMissedLogMs = -60000;                                          // hook thread only
+        int lastSeenTicks = Environment.TickCount;   // GetTickCount when a hook was last called; hook thread only
 
         public InputHook()
         {
@@ -175,6 +182,8 @@ namespace MacroKit.Win32
                 foregroundHook = Native.SetWinEventHook(Native.EVENT_SYSTEM_FOREGROUND, Native.EVENT_SYSTEM_FOREGROUND, IntPtr.Zero,
                     foregroundProc, 0, 0, Native.WINEVENT_OUTOFCONTEXT);
                 if (foregroundHook == IntPtr.Zero) throw new InvalidOperationException("Windows would not report window focus changes.");
+                if (Native.SetTimer(window, WatchdogTimerId, WatchdogMs, IntPtr.Zero) == UIntPtr.Zero)
+                    Log.Warn("Could not start the input hook check (error " + Marshal.GetLastWin32Error() + "); a hook Windows drops may not come back.");
                 ok = true;
             }
             catch (Exception ex)
@@ -242,6 +251,7 @@ namespace MacroKit.Win32
 
         void Teardown()
         {
+            if (window != IntPtr.Zero) Native.KillTimer(window, WatchdogTimerId);
             foreach (int id in registeredHotkeys) Native.UnregisterHotKey(window, id);
             registeredHotkeys.Clear();
             if (keyboardHook != IntPtr.Zero) Native.UnhookWindowsHookEx(keyboardHook);
@@ -258,6 +268,7 @@ namespace MacroKit.Win32
         {
             if (code == Native.HC_ACTION)
             {
+                lastSeenTicks = Environment.TickCount;
                 long started = Stopwatch.GetTimestamp();
                 bool swallow = false;
                 try { swallow = HandleKey((int)wParam.ToUInt32(), lParam); }
@@ -272,6 +283,7 @@ namespace MacroKit.Win32
         {
             if (code == Native.HC_ACTION)
             {
+                lastSeenTicks = Environment.TickCount;
                 long started = Stopwatch.GetTimestamp();
                 try { HandleMouse((int)wParam.ToUInt32(), lParam); }
                 catch (Exception ex) { Log.Error("Mouse hook handler failed.", ex); }
@@ -364,14 +376,42 @@ namespace MacroKit.Win32
             Native.PostMessageW(window, WmReinstallHooks, UIntPtr.Zero, IntPtr.Zero);
         }
 
+        // Hook thread, every WatchdogMs. The slow and late checks only run while a hook is still being called; once Windows has
+        // removed one, nothing calls it, phrases stop and only a restart brought them back. Windows' own record of the last input
+        // shows the gap: input the hooks never saw means they are gone. Reinstalling is cheap and harmless if they were not (input
+        // on the lock screen or a UAC prompt never reaches a hook), so it happens at most every 5 s and is logged once a minute.
+        void CheckHooksAlive()
+        {
+            var info = new Native.LASTINPUTINFO { cbSize = (uint)Marshal.SizeOf(typeof(Native.LASTINPUTINFO)) };
+            if (!Native.GetLastInputInfo(ref info)) return;
+            uint now = unchecked((uint)Environment.TickCount);
+            if (!HookDecoding.MissedInput(info.dwTime, unchecked((uint)lastSeenTicks), now, MissedInputGraceMs)) return;
+            long nowMs = clock.ElapsedMilliseconds;
+            if (nowMs - lastLateReinstallMs < ReinstallEveryMs) return;
+            lastLateReinstallMs = nowMs;
+            lastSeenTicks = unchecked((int)info.dwTime);   // that input is dealt with: the next check waits for newer input
+            if (nowMs - lastMissedLogMs >= 60000)
+            {
+                lastMissedLogMs = nowMs;
+                Log.Warn("Windows had input the hooks never saw (they may have been removed); reinstalling the hooks.");
+            }
+            try { InstallKeyboard(); }
+            catch (Exception ex) { Log.Error("Could not reinstall the keyboard hook.", ex); }
+            try { InstallMouse(); }
+            catch (Exception ex) { Log.Error("Could not reinstall the mouse hook.", ex); }
+        }
+
         void ForegroundCallback(IntPtr hook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint eventThread, uint eventTime)
         {
             if (eventType != Native.EVENT_SYSTEM_FOREGROUND || idObject != Native.OBJID_WINDOW || hwnd == IntPtr.Zero) return;
             translator.Reset();   // a half-typed dead key belongs to the window that lost focus
             var handler = ForegroundChanged;
             if (handler == null) return;
+            // The keyboard and mouse hooks wait while this runs, so a slow one puts them at risk just like a slow key handler.
+            long started = Stopwatch.GetTimestamp();
             try { handler(hwnd); }
             catch (Exception ex) { Log.Error("Foreground change handler failed.", ex); }
+            NoteDuration(started, "window focus");
         }
 
         IntPtr WindowCallback(IntPtr hwnd, uint msg, UIntPtr wParam, IntPtr lParam)
@@ -390,6 +430,14 @@ namespace MacroKit.Win32
                     QueuedWork work;
                     while (queue.TryDequeue(out work)) work.Run();
                     return IntPtr.Zero;
+                case Native.WM_TIMER:
+                    if (wParam == WatchdogTimerId)
+                    {
+                        try { CheckHooksAlive(); }
+                        catch (Exception ex) { Log.Error("The input hook check failed.", ex); }
+                        return IntPtr.Zero;
+                    }
+                    break;
                 case WmReinstallHooks:
                     try { InstallKeyboard(); }
                     catch (Exception ex) { Log.Error("Could not reinstall the keyboard hook.", ex); }

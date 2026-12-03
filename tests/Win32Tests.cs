@@ -148,6 +148,19 @@ namespace MacroKit.Tests
         }
 
         [Test]
+        public static void InputTheHooksNeverSawMeansTheyWereDropped()
+        {
+            Assert.False(HookDecoding.MissedInput(10000, 10000, 12000, 500), "the hooks saw the last input");
+            Assert.False(HookDecoding.MissedInput(10000, 10016, 12000, 500), "the hook was called a tick after the input's stamp");
+            Assert.True(HookDecoding.MissedInput(10000, 9000, 12000, 500), "input a second after the last hook call, never seen");
+            Assert.False(HookDecoding.MissedInput(11800, 9000, 12000, 500), "too new: a working hook may not have been called yet");
+            Assert.True(HookDecoding.MissedInput(11500, 9000, 12000, 500), "exactly the grace");
+            Assert.False(HookDecoding.MissedInput(12010, 9000, 12000, 500), "a stamp slightly ahead of now");
+            Assert.True(HookDecoding.MissedInput(0x10, 0xFFFFFF00, 0x400, 500), "the tick count wrapped between the hook call and the input");
+            Assert.False(HookDecoding.MissedInput(0xFFFFFF00, 0x10, 0x400, 500), "the hook call came after the wrap, the input before it");
+        }
+
+        [Test]
         public static void AFailedHookReinstallKeepsTheOldHook()
         {
             var calls = new List<string>();

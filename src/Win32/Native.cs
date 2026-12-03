@@ -144,7 +144,7 @@ namespace MacroKit.Win32
         public const int OBJID_WINDOW = 0;
 
         // ---- Message loop and message-only window ----
-        public const uint WM_QUIT = 0x0012, WM_HOTKEY = 0x0312, WM_APP = 0x8000, WM_MOUSEACTIVATE = 0x0021;
+        public const uint WM_QUIT = 0x0012, WM_HOTKEY = 0x0312, WM_APP = 0x8000, WM_MOUSEACTIVATE = 0x0021, WM_TIMER = 0x0113;
         public static readonly IntPtr HWND_MESSAGE = new IntPtr(-3);
         public const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_SHIFT = 0x4, MOD_WIN = 0x8, MOD_NOREPEAT = 0x4000;
         public const int ERROR_HOTKEY_ALREADY_REGISTERED = 1409;
@@ -243,6 +243,23 @@ namespace MacroKit.Win32
 
         [DllImport("user32.dll", SetLastError = true)]
         public static extern bool PostMessageW(IntPtr hWnd, uint msg, UIntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern UIntPtr SetTimer(IntPtr hWnd, UIntPtr id, uint elapseMs, IntPtr timerProc);
+
+        [DllImport("user32.dll")]
+        public static extern bool KillTimer(IntPtr hWnd, UIntPtr id);
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct LASTINPUTINFO
+        {
+            public uint cbSize;
+            public uint dwTime;
+        }
+
+        /// <summary>When the last keyboard or mouse input of this session happened, on the GetTickCount clock.</summary>
+        [DllImport("user32.dll")]
+        public static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
 
         [DllImport("user32.dll")]
         public static extern bool PostThreadMessageW(uint idThread, uint msg, UIntPtr wParam, IntPtr lParam);
