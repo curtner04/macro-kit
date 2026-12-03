@@ -24,6 +24,11 @@ p,li{color:var(--muted)}
 ol{padding-left:22px}
 li{margin:6px 0}
 b{color:var(--ink)}
+.keybox{margin:14px 0;padding:14px;border:1px solid var(--pro);border-radius:10px;background:var(--pro-bg)}
+.keybox code{display:block;font:15px/1.5 Consolas,"Cascadia Mono",monospace;color:var(--ink);word-break:break-all;user-select:all}
+.keybox button{margin-top:10px;font:inherit;font-weight:600;padding:6px 14px;border-radius:8px;border:0;background:var(--pro);color:#fff;cursor:pointer}
+.keybox .note{margin:8px 0 0;font-size:14px}
+[hidden]{display:none !important}
 </style>
 </head>
 <body>
@@ -38,13 +43,22 @@ b{color:var(--ink)}
     <span class="pill">PRO</span>
     <h1>Thank you for buying Macro Kit Pro!</h1>
     <p>Your payment went through, and your receipt is on its way from Link, the Stripe checkout.</p>
-    <p><b>Your license key arrives by email within 24 hours</b>, sent to the address you paid with. Then:</p>
+    <div id="instant" hidden>
+      <p id="key-wait"><b>Getting your license key…</b></p>
+      <div class="keybox" id="key-ready" hidden>
+        <code id="key-text"></code>
+        <button type="button" id="key-copy">Copy key</button>
+        <p class="note" id="key-note">We've also emailed it to you, so you can find it again later.</p>
+      </div>
+      <p id="key-ready-next" hidden>Then:</p>
+    </div>
+    <p id="by-email"><b>Your license key arrives by email within 24 hours</b>, sent to the address you paid with. Then:</p>
     <ol>
       <li>Open Macro Kit. If you don't have it yet, <a href="https://github.com/curtner04/macro-kit-downloads/releases/latest/download/MK-Setup.exe">download it here</a>.</li>
       <li>Go to <b>Settings → About → Enter license key</b>.</li>
       <li>Paste the key, which starts with <b>MK1-</b>. Conditions, schedules and picture steps switch on straight away.</li>
     </ol>
-    <p>No key after 24 hours? Check your spam folder, then email <a data-support href="./#faq">Macro Kit support</a> from the address you paid with.</p>
+    <p id="no-key">No key after 24 hours? Check your spam folder, then email <a data-support href="./#faq">Macro Kit support</a> from the address you paid with.</p>
     <p><a href="./">Back to the Macro Kit website</a></p>
   </div>
 </div>
@@ -53,6 +67,58 @@ var SUPPORT_EMAIL = "macrokitsoftware@gmail.com";
 document.querySelectorAll("[data-support]").forEach(function (el) {
   if (SUPPORT_EMAIL) { el.href = "mailto:" + SUPPORT_EMAIL; el.textContent = SUPPORT_EMAIL; }
 });
+
+// The key service (delivery/ in the repository). Empty = keys are emailed by hand, as before.
+// Stripe's payment link must send buyers here as thanks.html?session_id={CHECKOUT_SESSION_ID}.
+var KEY_SERVICE_URL = "";
+// True once the key service emails keys too (an email service is set up). Otherwise the page says to save the key.
+var KEY_EMAILS = false;
+
+(function () {
+  var sessionId = new URLSearchParams(location.search).get("session_id");
+  if (!KEY_SERVICE_URL || !sessionId || !window.fetch) return;
+  var $ = function (id) { return document.getElementById(id); };
+  $("instant").hidden = false;
+  $("by-email").hidden = true;
+  $("no-key").innerHTML = 'Lost your key or need help? Email <a data-support href="./#faq">Macro Kit support</a> from the address you paid with.';
+  document.querySelectorAll("#no-key [data-support]").forEach(function (el) {
+    if (SUPPORT_EMAIL) { el.href = "mailto:" + SUPPORT_EMAIL; el.textContent = SUPPORT_EMAIL; }
+  });
+  var tries = 0;
+  function fallBack() {
+    $("instant").hidden = true;
+    $("by-email").hidden = false;
+    $("no-key").innerHTML = "We couldn't show your key here, so it will be emailed to you instead. No key after 24 hours? Check your spam folder, then email " +
+      '<a href="mailto:' + SUPPORT_EMAIL + '">' + SUPPORT_EMAIL + "</a> from the address you paid with.";
+  }
+  function ask() {
+    tries++;
+    fetch(KEY_SERVICE_URL.replace(/\/$/, "") + "/key?session_id=" + encodeURIComponent(sessionId), { cache: "no-store" })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (data && data.key) {
+          $("key-text").textContent = data.key;
+          $("key-wait").hidden = true;
+          $("key-ready").hidden = false;
+          $("key-ready-next").hidden = false;
+          if (!KEY_EMAILS) $("key-note").textContent = "Copy it somewhere safe, too. You can always ask support for it again.";
+          else if (data.email) $("key-note").textContent = "We've also emailed it to " + data.email + ", so you can find it again later.";
+        } else if (data && data.pending && tries < 20) {
+          $("key-wait").innerHTML = "<b>Waiting for your bank to confirm the payment…</b> Your key shows here as soon as it does.";
+          setTimeout(ask, 3000);
+        } else {
+          fallBack();
+        }
+      })
+      .catch(function () { if (tries < 3) setTimeout(ask, 2000); else fallBack(); });
+  }
+  $("key-copy").addEventListener("click", function () {
+    var text = $("key-text").textContent;
+    var done = function () { $("key-copy").textContent = "Copied"; setTimeout(function () { $("key-copy").textContent = "Copy key"; }, 2000); };
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, function () {});
+  });
+  ask();
+})();
 </script>
 </body>
 </html>
