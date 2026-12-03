@@ -76,6 +76,12 @@ namespace MacroKit.Win32
         public void NotifyForeground(IntPtr hwnd)
         {
             if (hwnd == IntPtr.Zero) return;
+            // Never one of ours (they are not switchable anyway), and checked before the title is read: GetWindowText on a window of
+            // this process sends WM_GETTEXT to its thread, and from the hook thread that waits on a busy UI thread while Windows
+            // times out the keyboard hook.
+            uint pid;
+            Native.GetWindowThreadProcessId(hwnd, out pid);
+            if (pid == ownProcessId) return;
             if (!WindowFilter.IsSwitchable(ReadFacts(hwnd))) return;
             lock (gate) lastExternal = hwnd;
         }

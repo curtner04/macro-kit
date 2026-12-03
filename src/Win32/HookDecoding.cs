@@ -74,6 +74,20 @@ namespace MacroKit.Win32
         }
 
         /// <summary>
+        /// True when Windows has input on record that the hooks never saw: the session's last input (GetLastInputInfo) is newer
+        /// than the last event either hook was called for, and old enough (graceMs) that a working hook would have been called by
+        /// now. That is how a hook Windows removed without a word shows itself. All three are GetTickCount values, which wrap.
+        /// </summary>
+        public static bool MissedInput(uint lastInputTicks, uint lastSeenTicks, uint nowTicks, uint graceMs)
+        {
+            uint newer = unchecked(lastInputTicks - lastSeenTicks);
+            if (newer == 0 || newer > int.MaxValue) return false;   // the hooks saw it, or something after it
+            uint age = unchecked(nowTicks - lastInputTicks);
+            if (age > int.MaxValue) return false;                   // a stamp ahead of now: not settled yet
+            return age >= graceMs;
+        }
+
+        /// <summary>
         /// Puts a new hook in place of <paramref name="hook"/>. The new one goes in first and the old one is removed only after, so a
         /// failed install (false) leaves the old hook working. Both run on the hook thread with no messages between, so no event is
         /// seen twice.
