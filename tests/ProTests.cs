@@ -83,6 +83,22 @@ namespace MacroKit.Tests
         }
 
         [Test]
+        public static void AutomaticDeliveryMakesTheSameKeysAsTheApp()
+        {
+            // delivery\license.js (the website's key service) must make keys byte for byte like License.Payload and
+            // Ed25519.Sign. delivery\test\vector.js holds the same string and the same inputs.
+            const string FromWebsite = "MK1-9N5G20C7-TR900M01-1H0P8R90-9HQQCSBC-C5HPAFHB-BBAM6PQQ-J3KNXE8M-SBKF6K3E-15GGECT9-Q91CFEY3-JC7BH2PP-35YRQ2Q4-7XW4MK1E-46VX9EV0-7SFVHFZK-AFE0CW1R-RSM8EWWE-VM10";
+            Assert.Equal("ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c", ToHex(Ed25519.PublicKey(TestSecret)));
+            Assert.Equal(FromWebsite, TestKey(1234567, "Ada Lovelace", new DateTime(2026, 12, 3)));
+            LicenseInfo info;
+            string problem;
+            Assert.True(Read(FromWebsite, out info, out problem), problem);
+            Assert.Equal(1234567, info.Serial);
+            Assert.Equal("Ada Lovelace", info.Name);
+            Assert.Equal(new DateTime(2026, 12, 3), info.Issued);
+        }
+
+        [Test]
         public static void LicenseKeyAcceptsPastedVariants()
         {
             string key = TestKey(7, "Sam", new DateTime(2026, 12, 1));

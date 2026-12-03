@@ -1,0 +1,23 @@
+# Macro Kit Pro key delivery (Cloudflare Worker). Setup steps: README.md in this folder.
+name = "macro-kit-keys"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+# The Stripe payment link for Pro (plink_...). Checkouts from any other link get no key. Empty = any paid checkout.
+PAYMENT_LINK_ID = ""
+# Where the thank-you page lives, for the browser's cross-site check.
+ALLOWED_ORIGIN = "https://curtner04.github.io"
+# Email: "" (keys only on the thank-you page and in Stripe), "resend" or "brevo".
+EMAIL_PROVIDER = ""
+EMAIL_FROM = ""
+EMAIL_FROM_NAME = "Macro Kit"
+EMAIL_REPLY_TO = "macrokitsoftware@gmail.com"
+# A copy of every key email, so you have a record. Empty = no copy.
+EMAIL_BCC = ""
+
+# Secrets, set with `npx wrangler secret put NAME` (never written in this file):
+#   LICENSE_SIGNING_SECRET  the 64-hex-character signing secret your key generator uses
+#   STRIPE_SECRET_KEY       a restricted key: Checkout Sessions read, PaymentIntents write
+#   STRIPE_WEBHOOK_SECRET   whsec_... from the webhook endpoint in Stripe
+#   RESEND_API_KEY or BREVO_API_KEY, only with that EMAIL_PROVIDER

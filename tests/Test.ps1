@@ -2,7 +2,8 @@
 # the clipboard, the installer queue or the project-root exe.
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\Test.ps1 [test-name-filter]
 # 1. MacroKit.Tests.exe: the logic tests (console app, opens no windows).
-# 2. "Macro Kit.exe --self-test-ui <dir> --data <tmp> --no-input", run on the hidden desktop
+# 2. delivery\ (the website's key service): node --test, when Node is installed.
+# 3. "Macro Kit.exe --self-test-ui <dir> --data <tmp> --no-input", run on the hidden desktop
 #    (Toolchains\HiddenDesktop\Invoke-OnHiddenDesktop.ps1) so no window ever appears on a real screen.
 # Exit code 0 = everything passed.
 param([string]$Filter)
@@ -30,6 +31,16 @@ try {
     $logicExit = $LASTEXITCODE
     if ($logicExit -ne 0) { Write-Output "Logic tests FAILED (exit code $logicExit)."; $failures++ } else { Write-Output 'Logic tests passed.' }
     Remove-Item Env:\MK_DATA_ROOT -ErrorAction SilentlyContinue
+
+    # The website's key service (delivery\), when Node is installed. It makes the same keys as License.cs.
+    $node = Get-Command node -ErrorAction SilentlyContinue
+    if ($node) {
+        Push-Location (Join-Path $projectRoot 'delivery')
+        try { & $node.Source --test; $deliveryExit = $LASTEXITCODE } finally { Pop-Location }
+        if ($deliveryExit -ne 0) { Write-Output "Key delivery tests FAILED (exit code $deliveryExit)."; $failures++ } else { Write-Output 'Key delivery tests passed.' }
+    } else {
+        Write-Output 'Key delivery tests skipped: Node is not installed.'
+    }
 
     # UI self test on a private hidden desktop. It always runs: if the runner is missing the script fails instead of skipping.
     $appExe = Join-Path $out 'Macro Kit.exe'
