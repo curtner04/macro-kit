@@ -1705,6 +1705,40 @@ namespace MacroKit.Tests
         }
 
         [Test]
+        public static void LongPausesReportTheirWaitForTheCountdown()
+        {
+            // 1.15.3: the status popup counts down waits of a second or more; shorter ones report no wait.
+            var rig = new Rig();
+            RunResult result = rig.Run("{{ENTER}}{{PAUSE:2500}}{{PAUSE:500}}{{VARSET:d:1200}}{{PAUSE:$d}}{{TAB}}");
+            Assert.True(result.Completed, result.Error);
+            List<RunProgress> waits = rig.Progress.Where(p => p.WaitMs > 0).ToList();
+            Assert.Equal(2, waits.Count);
+            Assert.Equal(2500, waits[0].WaitMs);
+            Assert.Equal("Wait 2500 ms", waits[0].Message);
+            Assert.Equal(2, waits[0].StepIndex);
+            Assert.Equal(1200, waits[1].WaitMs);
+            Assert.Equal(5, waits[1].StepIndex);
+            // The step after a wait reports no wait, so the countdown goes away.
+            Assert.Equal(0, rig.Progress.Last().WaitMs);
+            Assert.Equal(6, rig.Progress.Last().StepIndex);
+        }
+
+        [Test]
+        public static void TheWaitBetweenPassesIsCountedDown()
+        {
+            var rig = new Rig();
+            RunResult result = rig.Run("{{ENTER}}", m => { m.Repeat = RepeatMode.Times; m.RepeatTimes = 3; m.RepeatDelayMs = 3000; });
+            Assert.True(result.Completed, result.Error);
+            List<RunProgress> waits = rig.Progress.Where(p => p.WaitMs > 0).ToList();
+            Assert.Equal(2, waits.Count);   // between passes only, not after the last
+            Assert.True(waits.All(p => p.WaitMs == 3000 && p.Message == "Waiting before the next pass"));
+
+            var quick = new Rig();
+            quick.Run("{{ENTER}}", m => { m.Repeat = RepeatMode.Times; m.RepeatTimes = 3; m.RepeatDelayMs = 200; });
+            Assert.False(quick.Progress.Any(p => p.WaitMs > 0));
+        }
+
+        [Test]
         public static void AFailingProgressListenerDoesNotStopTheRun()
         {
             var rig = new Rig();

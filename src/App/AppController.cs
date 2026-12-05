@@ -30,6 +30,8 @@ namespace MacroKit.App
         public int Pass, TotalPasses, StepIndex, StepCount, ElapsedMs, DurationMs;
         public double Speed = 1;
         public string Message = "";
+        /// <summary>Macro: when the wait it is in (a pause step or the wait between passes) ends, in UTC; MinValue while it is not waiting.</summary>
+        public DateTime WaitEndsUtc = DateTime.MinValue;
         public DateTime Started = DateTime.Now;
         /// <summary>Picking a window: the window that would be used if the person presses "Use this".</summary>
         public WindowInfo Candidate;
@@ -980,6 +982,8 @@ namespace MacroKit.App
             activity.StepIndex = p.StepIndex;
             activity.StepCount = p.StepCount;
             if (!string.IsNullOrEmpty(p.Message)) activity.Message = p.Message;
+            // Stamped here, on the worker thread just before it waits, so the countdown does not start late by however long the UI takes.
+            activity.WaitEndsUtc = p.WaitMs > 0 ? DateTime.UtcNow.AddMilliseconds(p.WaitMs) : DateTime.MinValue;
             PostProgress();
         }
 

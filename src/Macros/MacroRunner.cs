@@ -16,6 +16,8 @@ namespace MacroKit.Macros
         public int StepIndex;      // 1-based position of the step being run; 0 before the first
         public int StepCount;
         public string Message;
+        /// <summary>A wait of this many milliseconds starts now (a pause step or the wait between passes), long enough to count down; 0 = none.</summary>
+        public int WaitMs;
     }
 
     /// <summary>
@@ -208,7 +210,11 @@ namespace MacroKit.Macros
                     bool more = totalPasses == 0 || pass < totalPasses;
                     // A continuous macro that is only waiting for its condition (an {{IFWINDOW}}) would spin a whole core; give it a short rest.
                     if (more && totalPasses == 0 && macro.RepeatDelayMs <= 0 && !passBusy) Clock.Sleep(PollMs, token);
-                    else if (more) Wait(macro.RepeatDelayMs);
+                    else if (more)
+                    {
+                        if (macro.RepeatDelayMs >= CountdownFromMs) Raise("Waiting before the next pass", 0, 0, macro.RepeatDelayMs);
+                        Wait(macro.RepeatDelayMs);
+                    }
                 }
                 result.Completed = true;
             }
@@ -712,6 +718,8 @@ namespace MacroKit.Macros
                 switch (step.Kind)
                 {
                     case StepKind.Pause:
+                        // The step was announced before it ran; say again how long it waits (known only now for {{PAUSE:$x}}), so the popup counts down.
+                        if (step.Ms >= CountdownFromMs) Raise(lastMessage, lastStepIndex, lastStepCount, step.Ms);
                         Wait(step.Ms);
                         return;
                     case StepKind.Keys:
@@ -1196,13 +1204,21 @@ namespace MacroKit.Macros
                 else token.ThrowIfCancellationRequested();
             }
 
-            void Raise(string message, int stepIndex = 0, int stepCount = 0)
+            // 1.15.3: waits of a second or more are counted down in the status popup; shorter ones would only flicker.
+            const int CountdownFromMs = 1000;
+            string lastMessage;
+            int lastStepIndex, lastStepCount;
+
+            void Raise(string message, int stepIndex = 0, int stepCount = 0, int waitMs = 0)
             {
+                lastMessage = message;
+                lastStepIndex = stepIndex;
+                lastStepCount = stepCount;
                 Action<RunProgress> handler = owner.Progress;
                 if (handler == null) return;
                 try
                 {
-                    handler(new RunProgress { Pass = pass, TotalPasses = totalPasses, StepIndex = stepIndex, StepCount = stepCount, Message = message });
+                    handler(new RunProgress { Pass = pass, TotalPasses = totalPasses, StepIndex = stepIndex, StepCount = stepCount, Message = message, WaitMs = waitMs });
                 }
                 catch (Exception e)
                 {
