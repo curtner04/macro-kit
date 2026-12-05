@@ -65,6 +65,10 @@ namespace MacroKit.App
         readonly TextBlock progress = Ui.Text("", "Text", true, 12);
         readonly TextBlock title = Ui.Text("", "Text", true, 16);
         readonly TextBlock detail = Ui.Text("", "Text", false, 13);
+        // 1.15.3: the time left in a wait, at the right end of the step's line, so a long pause shows it is still on its way.
+        readonly TextBlock countdown = Ui.Text("", "AccentText", true, 13);
+        readonly DispatcherTimer countdownTick;
+        DateTime countdownEndsUtc = DateTime.MinValue;
         readonly TextBlock meta = Ui.Text("", "Muted", false, 12);
         readonly TextBlock warning = Ui.Text("", "Warn", false, 12, true);
         readonly StackPanel buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) };
@@ -94,11 +98,19 @@ namespace MacroKit.App
             top.Children.Add(progress);
             top.Children.Add(status);
             title.Margin = new Thickness(0, 4, 0, 0);
-            detail.Margin = new Thickness(0, 2, 0, 0);
+            countdown.Margin = new Thickness(12, 0, 0, 0);
+            countdown.HorizontalAlignment = HorizontalAlignment.Right;
+            countdown.TextTrimming = TextTrimming.None;
+            countdown.Visibility = Visibility.Collapsed;
+            System.Windows.Documents.Typography.SetNumeralAlignment(countdown, FontNumeralAlignment.Tabular);   // the digits keep their width as they tick
+            var stepLine = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 2, 0, 0) };
+            DockPanel.SetDock(countdown, Dock.Right);
+            stepLine.Children.Add(countdown);
+            stepLine.Children.Add(detail);
             meta.Margin = new Thickness(0, 3, 0, 0);
             warning.Margin = new Thickness(0, 6, 0, 0);
             var text = new StackPanel { Width = TextWidth, VerticalAlignment = VerticalAlignment.Center };
-            foreach (UIElement line in new UIElement[] { top, title, detail, meta, warning }) text.Children.Add(line);
+            foreach (UIElement line in new UIElement[] { top, title, stepLine, meta, warning }) text.Children.Add(line);
             var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(16, 12, 14, 12) };
             row.Children.Add(text);
             row.Children.Add(buttons);
@@ -111,6 +123,9 @@ namespace MacroKit.App
 
             tick = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMilliseconds(500) };
             tick.Tick += (s, e) => { if (c.Activity.Kind != ActivityKind.None) Render(c.Activity, null, false); };
+            // Only the countdown's text changes this often; the rest of the popup keeps the slower tick.
+            countdownTick = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMilliseconds(100) };
+            countdownTick.Tick += (s, e) => UpdateCountdown();
             hideTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromSeconds(8) };
             hideTimer.Tick += (s, e) => { hideTimer.Stop(); Hide(); };
             // 1.13.2: the popup sizes itself (Fit), so a new size and its place arrive in one move. With SizeToContent, Windows first
@@ -423,6 +438,7 @@ namespace MacroKit.App
                 case ActivityKind.Macro:
                     Fill("AccentText", "Running", a.StepCount > 0 && a.StepIndex > 0 ? "Step " + a.StepIndex + " of " + a.StepCount : "", a.Name ?? "",
                         a.Message ?? "", Capital(PassText(a)) + EscHint(), false);
+                    ShowCountdown(a.WaitEndsUtc);
                     buttons.Children.Add(StopButton(stopKeys));
                     break;
                 case ActivityKind.Picking:
@@ -456,6 +472,40 @@ namespace MacroKit.App
             detail.Text = string.IsNullOrEmpty(message) ? " " : message;
             meta.Text = details ?? "";
             meta.Visibility = details == null ? Visibility.Collapsed : Visibility.Visible;
+            ShowCountdown(DateTime.MinValue);
+        }
+
+        /// <summary>Counts down to <paramref name="endsUtc"/> on the step's line; MinValue (or a time already past) hides it.</summary>
+        void ShowCountdown(DateTime endsUtc)
+        {
+            countdownEndsUtc = endsUtc;
+            UpdateCountdown();
+        }
+
+        void UpdateCountdown()
+        {
+            double left = countdownEndsUtc == DateTime.MinValue ? 0 : (countdownEndsUtc - DateTime.UtcNow).TotalSeconds;
+            if (left > 0)
+            {
+                countdown.Text = TimeLeft(left);
+                countdown.Visibility = Visibility.Visible;
+                if (!countdownTick.IsEnabled) countdownTick.Start();
+            }
+            else
+            {
+                countdown.Text = "";
+                countdown.Visibility = Visibility.Collapsed;
+                countdownTick.Stop();
+            }
+        }
+
+        /// <summary>"5s left", "1:05 left" or "1:00:00 left", rounded up, so it reads 1s for the last second and never 0s.</summary>
+        public static string TimeLeft(double seconds)
+        {
+            int total = (int)Math.Ceiling(seconds);
+            if (total < 60) return total + "s left";
+            if (total < 3600) return (total / 60) + ":" + (total % 60).ToString("00") + " left";
+            return (total / 3600) + ":" + (total / 60 % 60).ToString("00") + ":" + (total % 60).ToString("00") + " left";
         }
 
         /// <summary>The theme colour for text in the colour of <paramref name="dotKey"/> (Accent reads better as AccentText).</summary>

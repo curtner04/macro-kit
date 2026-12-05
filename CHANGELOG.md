@@ -1,5 +1,11 @@
 # Macro Kit changelog
 
+## 1.15.3 - 2026-12-05
+
+The status popup counts down a macro's waits.
+
+- **A wait shows how long is left**: while a running macro is on a wait step of a second or more, the status popup shows the time left at the right end of the step's line (*5s left*, *1:05 left*), counting down until the next step. The wait between passes of a repeating macro counts down the same way, as *Waiting before the next pass*. The popup keeps its size.
+
 ## 1.15.2 - 2026-12-03
 
 Phrases keep working without restarting Macro Kit.

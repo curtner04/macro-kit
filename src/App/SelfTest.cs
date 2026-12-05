@@ -723,7 +723,10 @@ namespace MacroKit.App
                     new ActivityInfo { Kind = ActivityKind.Macro, Name = "Dec 2 cookies by tab", Pass = 1, TotalPasses = 1, StepIndex = 1, StepCount = 9, Message = "Press Ctrl+Tab" },
                     new ActivityInfo { Kind = ActivityKind.Macro, Name = "Dec 2 cookies by tab", Pass = 1, TotalPasses = 1, StepIndex = 8, StepCount = 9, Message = "Clear Tab Data: Wait 100 ms, then type a much longer line of text than fits" },
                     new ActivityInfo { Kind = ActivityKind.Macro, Name = "Dec 2 cookies by tab", Pass = 1, TotalPasses = 1, StepIndex = 9, StepCount = 9 },
-                    new ActivityInfo { Kind = ActivityKind.Macro, Name = "A macro with a very long name that cannot fit on one line", Pass = 12, TotalPasses = 0, StepIndex = 10, StepCount = 12, Message = "Wait 1 s" }
+                    new ActivityInfo { Kind = ActivityKind.Macro, Name = "A macro with a very long name that cannot fit on one line", Pass = 12, TotalPasses = 0, StepIndex = 10, StepCount = 12, Message = "Wait 1 s" },
+                    // 1.15.3: a pause counts down on the step's line without changing the popup's size.
+                    new ActivityInfo { Kind = ActivityKind.Macro, Name = "Dec 2 cookies by tab", Pass = 1, TotalPasses = 1, StepIndex = 4, StepCount = 9, Message = "Clear Tab Data: Wait 3600000 ms, a long step text that runs past the countdown", WaitEndsUtc = DateTime.UtcNow.AddHours(1) },
+                    new ActivityInfo { Kind = ActivityKind.Macro, Name = "Dec 2 cookies by tab", Pass = 1, TotalPasses = 1, StepIndex = 5, StepCount = 9, Message = "Wait 5000 ms", WaitEndsUtc = DateTime.UtcNow.AddSeconds(5) }
                 };
                 Rect first = Rect.Empty, r;
                 foreach (ActivityInfo a in steps)
@@ -1869,6 +1872,7 @@ namespace MacroKit.App
             var states = new List<KeyValuePair<string, ActivityInfo>>
             {
                 new KeyValuePair<string, ActivityInfo>("macro", new ActivityInfo { Kind = ActivityKind.Macro, Name = "Copy, switch, paste, next row", Pass = 3, TotalPasses = 25, StepIndex = 5, StepCount = 10, Message = "Switching to Chrome" }),
+                new KeyValuePair<string, ActivityInfo>("macro-pause", new ActivityInfo { Kind = ActivityKind.Macro, Name = "Copy, switch, paste, next row", Pass = 3, TotalPasses = 25, StepIndex = 6, StepCount = 10, Message = "Wait 90000 ms", WaitEndsUtc = DateTime.UtcNow.AddSeconds(84.5) }),
                 new KeyValuePair<string, ActivityInfo>("macro-continuous", new ActivityInfo { Kind = ActivityKind.Macro, Name = "Paste ten times", Pass = 12, TotalPasses = 0, StepIndex = 2, StepCount = 2 }),
                 new KeyValuePair<string, ActivityInfo>("playing", new ActivityInfo { Kind = ActivityKind.Playing, Name = "Login steps", Speed = 2, Pass = 1, TotalPasses = 3, ElapsedMs = 2100, DurationMs = 4200 }),
                 new KeyValuePair<string, ActivityInfo>("recording", new ActivityInfo { Kind = ActivityKind.Recording, Name = "Recording", Started = now.AddSeconds(-12) }),
